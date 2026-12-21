@@ -384,7 +384,7 @@
           c = mix(c, vec3(1.25), disp);                         // disturbed particles flare white
           // Subtle Tiffany blue (#81D8D0) on lifted dust, a touch stronger the further it drifts
           float drift = smoothstep(.04, .4, length(off));
-          c = mix(c, vec3(.506, .847, .816) * .95, disp * (.55 + .3 * drift));
+          c = mix(c, vec3(.506, .847, .816) * 1.02, disp * (.68 + .27 * drift));
           vCol = c;
           // Hidden at rest: only visible where the cursor has disturbed the image, or once displaced
           float tr = texture2D(tTrail, position.xy / SPAN + .5).r;
@@ -392,8 +392,12 @@
           float seed = texture2D(tHome, aRef).w;
           float far = smoothstep(.04, uFarR, length(off));
           float twinkle = mix(1., .55 + .45 * sin(uTime * (4. + 5. * seed) + seed * 60.), disp * uTw);
+          // Sparkle: now and then a lifted particle briefly catches the light and glints
+          float glint = pow(max(0., sin(uTime * (1.3 + 2.2 * seed) + seed * 137.)), 40.) * disp;
+          vCol = mix(vCol, vec3(.85, 1., .98) * 1.9, glint * .85);
           vA = uAlpha * vis * mix(1., uFarA, far) * twinkle;     // airborne dust thins out and sparkles
-          gl_PointSize = vis < .01 ? 0. : max(uSize * uPR * (6.5 / -mv.z) * mix(1., .8, far), 1.);
+          vA = max(vA, uAlpha * vis * glint * 1.4);
+          gl_PointSize = vis < .01 ? 0. : max(uSize * uPR * (6.5 / -mv.z) * mix(1., .8, far) * (1. + 1.4 * glint), 1.);
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: `
