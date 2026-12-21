@@ -384,7 +384,7 @@
           c = mix(c, vec3(1.25), disp);                         // disturbed particles flare white
           // Subtle Tiffany blue (#81D8D0) on lifted dust, a touch stronger the further it drifts
           float drift = smoothstep(.04, .4, length(off));
-          c = mix(c, vec3(.506, .847, .816) * .95, disp * (.55 + .3 * drift));
+          c = mix(c, vec3(.506, .847, .816) * .98, disp * (.63 + .29 * drift));
           vCol = c;
           // Hidden at rest: only visible where the cursor has disturbed the image, or once displaced
           float tr = texture2D(tTrail, position.xy / SPAN + .5).r;
