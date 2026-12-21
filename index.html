@@ -41,7 +41,7 @@
       --bg: #040507;
       --fg: #e8f1ff;
       --muted: rgba(220, 234, 255, .5);
-      --pad: clamp(20px, 3.2vw, 40px);
+      --pad: clamp(20px, 5vmin, 96px);                       /* corner spacing grows with the screen */
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { height: 100%; background: var(--bg); color: var(--fg); overflow: hidden; }
@@ -69,9 +69,9 @@
     .corner { position: fixed; z-index: 2; }
     .tl { top: var(--pad); left: var(--pad); }
     .tr { top: var(--pad); right: var(--pad); }
-    .name { font-family: "Inter", system-ui, -apple-system, sans-serif; font-weight: 500; font-size: 15px; letter-spacing: -.01em; line-height: 1; }
-    .links { display: flex; gap: 28px; }
-    .links a, .meta { text-transform: uppercase; letter-spacing: .14em; font-size: 11px; font-weight: 500; }
+    .name { font-family: "Inter", system-ui, -apple-system, sans-serif; font-weight: 500; font-size: max(15px, 1.875vmin); letter-spacing: -.01em; line-height: 1; }
+    .links { display: flex; gap: max(28px, 3.5vmin); }
+    .links a, .meta { text-transform: uppercase; letter-spacing: .14em; font-size: max(11px, 1.375vmin); font-weight: 500; }
     .links a { position: relative; color: var(--muted); transition: color .3s ease; }
     .links a::after {
       content: ""; position: absolute; left: 0; right: 0; bottom: -5px; height: 1px;
@@ -562,7 +562,8 @@
       if (alpha <= 0) return;
       hx.globalAlpha = alpha;
       hx.lineWidth = 1; hx.strokeStyle = 'rgba(200,225,255,.38)'; hx.fillStyle = 'rgba(210,230,255,.75)';
-      hx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+      const hs = Math.max(1, Math.min(VW, VH) / 800);          // overlay scales with the screen like the butterfly
+      hx.font = `${10 * hs}px ui-monospace, SFMono-Regular, Menlo, monospace`;
       const pad = 0;
       for (const key of ['fore', 'hind']) {
         const [x0, x1, y0, y1] = box[key];
@@ -572,24 +573,25 @@
           hx.beginPath(); hx.moveTo(q[0][0], q[0][1]);
           for (let i = 1; i < 4; i++) hx.lineTo(q[i][0], q[i][1]);
           hx.closePath(); hx.stroke();
-          for (const [px, py] of q) hx.fillRect(px - 1.5, py - 1.5, 3, 3);
+          for (const [px, py] of q) hx.fillRect(px - 1.5 * hs, py - 1.5 * hs, 3 * hs, 3 * hs);
           const span = ((x1 - x0) * Math.cos(a)).toFixed(4), lift = (a * 57.2958).toFixed(2);
           const lab = key === 'fore' ? q[s > 0 ? 2 : 3] : q[s > 0 ? 1 : 0];
           hx.textAlign = s > 0 ? 'right' : 'left';
-          hx.fillText(key === 'fore' ? span : lift + '°', lab[0] + (s > 0 ? -2 : 2), lab[1] + (key === 'fore' ? -8 : 16));   // just outside the box
+          hx.fillText(key === 'fore' ? span : lift + '°', lab[0] + (s > 0 ? -2 : 2), lab[1] + (key === 'fore' ? -8 : 16) * hs);   // just outside the box
         }
       }
       // Centre axis and marker above the head
       const top = proj(0, .9, 0, 0, a), base = proj(0, -.55, 0, 0, a);
       hx.beginPath(); hx.moveTo(top[0], 0); hx.lineTo(top[0], top[1]); hx.stroke();
       hx.beginPath(); hx.moveTo(base[0], base[1]); hx.lineTo(base[0], VH); hx.setLineDash([2, 4]); hx.stroke(); hx.setLineDash([]);
-      hx.strokeRect(top[0] - 4, top[1] - 4, 8, 8);
+      hx.strokeRect(top[0] - 4 * hs, top[1] - 4 * hs, 8 * hs, 8 * hs);
       // Cursor crosshair with coordinates
       if (active) {
         hx.strokeStyle = 'rgba(200,225,255,.6)';
-        hx.beginPath(); hx.moveTo(sx - 8, sy); hx.lineTo(sx + 8, sy); hx.moveTo(sx, sy - 8); hx.lineTo(sx, sy + 8); hx.stroke();
+        const ch = 8 * hs;
+        hx.beginPath(); hx.moveTo(sx - ch, sy); hx.lineTo(sx + ch, sy); hx.moveTo(sx, sy - ch); hx.lineTo(sx, sy + ch); hx.stroke();
         hx.textAlign = 'left';
-        hx.fillText(`${local.x.toFixed(3)}  ${local.y.toFixed(3)}`, sx + 12, sy - 10);
+        hx.fillText(`${local.x.toFixed(3)}  ${local.y.toFixed(3)}`, sx + 12 * hs, sy - 10 * hs);
       }
       hx.globalAlpha = 1;
     }
