@@ -663,63 +663,92 @@
       const dust = new THREE.Points(bg, dustMat);
       dust.frustumCulled = false; dust.renderOrder = 6; dust.visible = false; F.add(dust);
 
-      const R = (a, b) => a + Math.random() * (b - a);
-      let state = 'wait', wait = FLY_TEST ? 3 : R(20, 35), u = 0, dur = 12, P = null, phase = 0, wob = 0, head = 0, px = -999, py = -999, size = 80, T = 0;
-      const next = () => { state = 'wait'; wait = FLY_TEST ? 3 : R(100, 150); F.visible = dust.visible = false; };
-      const at = (q, i) => { const m = 1 - q; return m * m * m * P[0][i] + 3 * m * m * q * P[1][i] + 3 * m * q * q * P[2][i] + q * q * q * P[3][i]; };
-      function launch() {
-        const L = Math.random() < .5, y = () => R(.14, .86);
-        P = [[-.12, y()], [R(.2, .4), y()], [R(.6, .8), y()], [1.12, y()]];
-        if (L) P.forEach(p => { p[0] = 1 - p[0]; });
-        u = 0; T = 0; dur = R(11, 15) * Math.min(1.25, Math.max(.6, VW / 1300)); phase = R(0, 6); wob = R(0, 6);
-        head = L ? Math.PI / 2 : -Math.PI / 2;
+      const R = (a, b) => a + Math.random() * (b - a), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+      const FIRST = FLY_TEST ? 3 : 15, GAP = FLY_TEST ? 3 : 180, STAY = 15;   // seconds: first visit, gap after it is popped or leaves, time on screen
+      const NEAR = 3, FAR = 4.5;                                      // notices the cursor within 3 butterfly widths, lets go past 4.5
+      let state = 'wait', wait = FIRST, life = 0, near = false, T = 0, phase = 0, wob = 0, size = 50;
+      let x = 0, y = 0, dir = 0, turn = 0, speed = 0, px = -999, py = -999, goal = [0, 0], goalT = 0, exit = 0;
+      let mx = -9999, my = -9999;                                     // cursor (or finger), far away when there is none
+      const measure = () => { size = Math.min(84, Math.max(42, Math.min(VW, VH) * .068)); };
+      function rest(after) { state = 'wait'; wait = GAP - after; near = false; F.visible = dust.visible = false; cvs.style.cursor = ''; }
+      function launch() {                                              // slip in from a random edge, heading roughly inwards
+        measure();
+        const e = Math.random() * 4 | 0, k = R(.2, .8);
+        x = e === 0 ? -size : e === 1 ? VW + size : k * VW; y = e === 2 ? -size : e === 3 ? VH + size : k * VH;
+        dir = Math.atan2(VH * R(.3, .7) - y, VW * R(.3, .7) - x); turn = 0; T = 0; life = STAY; near = false;
+        speed = Math.min(190, Math.max(70, VW * .1)); phase = R(0, 6); wob = R(0, 6);
         state = 'fly'; body.visible = F.visible = true; dust.visible = false; bodyMat.uniforms.uFade.value = 1;
       }
-      function path(q, time) {                                            // wandering route in screen pixels, with a flutter on top
-        const amp = Math.min(VW, VH);
-        return [at(q, 0) * VW + Math.sin(time * 1.3 + wob) * amp * .022, at(q, 1) * VH + (Math.sin(time * 2.1 + wob * 2) * .028 + Math.sin(time * .9) * .02) * amp];
+      function pickGoal() {                                            // next spot to swoop to, relative to the cursor
+        const from = Math.atan2(y - my, x - mx), through = Math.random() < .4;
+        const a = through ? from + Math.PI + R(-.5, .5) : from + R(.8, 2.4) * (Math.random() < .5 ? -1 : 1);
+        const r = size * (through ? R(1.2, 2.1) : R(.5, 2));
+        goal = [Math.cos(a) * r, Math.sin(a) * r]; goalT = R(.6, 1.4);
       }
-      const over = (x, y) => state === 'fly' && Math.hypot(x - px, y - py) < Math.max(30, size * .6);
+      function steer(dt) {
+        const d = Math.hypot(mx - x, my - y), was = near;
+        near = d < size * (near ? FAR : NEAR);
+        if (near && !was) pickGoal();
+        if (!near) life -= dt;                                         // the countdown is paused while the cursor keeps it company
+        const base = Math.min(190, Math.max(70, VW * .1));
+        let want, agility, pace;
+        const drift = Math.sin(T * 1.1 + wob) * 1.1 + Math.sin(T * 2.7 + wob * 3) * .8;            // wandering, never a straight line
+        if (near) {
+          const inside = (g, max) => Math.min(max - size * .5, Math.max(size * .5, g));
+          const gx = inside(mx + goal[0], VW), gy = inside(my + goal[1], VH);
+          if ((goalT -= dt) <= 0 || Math.hypot(gx - x, gy - y) < size * .45) pickGoal();
+          want = wrap(Math.atan2(gy - y, gx - x) - dir) * 4.5 + drift * .5; agility = 5.2; pace = 1.15 + .25 * Math.sin(T * 2.3 + wob);
+        } else if (life <= 0) {                                        // time's up: head for the nearest edge
+          if (was || !exit) { const e = [x, VW - x, y, VH - y], i = e.indexOf(Math.min(...e)); exit = [Math.PI, 0, -Math.PI / 2, Math.PI / 2][i] + 10; }
+          want = wrap(exit - 10 - dir) * 2 + drift * .5; agility = 2.6; pace = 1.15;
+        } else {
+          exit = 0;
+          const m = Math.min(VW, VH) * .16, out = Math.max(m - x, x - (VW - m), m - y, y - (VH - m), 0) / m;          // turn back before the edges
+          want = drift + wrap(Math.atan2(VH / 2 - y, VW / 2 - x) - dir) * 3 * Math.min(1, out); agility = 2.8; pace = 1 + .18 * Math.sin(T * 1.6 + wob);
+        }
+        turn += (Math.max(-agility, Math.min(agility, want)) - turn) * Math.min(1, dt * 7);
+        dir += turn * dt; speed += (base * pace - speed) * Math.min(1, dt * 3);
+        x += Math.cos(dir) * speed * dt; y += Math.sin(dir) * speed * dt;
+        return life <= 0 && !near && (x < -size || x > VW + size || y < -size || y > VH + size);
+      }
+      const over = (cx, cy) => state === 'fly' && Math.hypot(cx - px, cy - py) < Math.max(30, size * .6);
       const xy = e => { const r = cvs.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-      let mx = -999, my = -999;
-      cvs.addEventListener('pointermove', e => { [mx, my] = xy(e); });
-      cvs.addEventListener('pointerleave', () => { mx = my = -999; });
+      const gone = () => { mx = my = -9999; };
+      addEventListener('pointermove', e => { [mx, my] = xy(e); });
+      document.documentElement.addEventListener('pointerleave', gone);
+      addEventListener('pointercancel', gone); addEventListener('blur', gone);
+      addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') gone(); });
       cvs.addEventListener('pointerdown', e => {
-        const [x, y] = xy(e);
-        if (!over(x, y)) return;
+        [mx, my] = xy(e);
+        if (!over(mx, my)) return;
         const w = 2 * Math.tan(THREE.MathUtils.degToRad(15)) * camera.position.z / VH;       // world units per pixel
         F.updateMatrixWorld();
-        dustMat.uniforms.uHit.value.copy(F.worldToLocal(v.set((x - VW / 2) * w, (VH / 2 - y) * w, 0))).multiplyScalar(.6);
+        dustMat.uniforms.uHit.value.copy(F.worldToLocal(v.set((mx - VW / 2) * w, (VH / 2 - my) * w, 0))).multiplyScalar(.6);
         dustMat.uniforms.uVel.value.set(0, .8, 0);                         // keeps a little of its forward motion (head = +y)
         dustMat.uniforms.uA.value = bodyMat.uniforms.uA.value; dustMat.uniforms.uT.value = 0;
-        dust.visible = true; state = 'burst'; T = 0;
+        dust.visible = true; state = 'burst'; T = 0; cvs.style.cursor = '';
       });
-      return { update(dt) {
-        dt = Math.min(dt, .05);
-        if (state === 'wait') { if ((wait -= dt) <= 0) launch(); return; }
+      return { update(real) {
+        const dt = Math.min(real, .05);
+        if (state === 'wait') { if ((wait -= real) <= 0) launch(); return; }
         T += dt;
         if (state === 'burst') {
           dustMat.uniforms.uT.value = T;
           bodyMat.uniforms.uFade.value = Math.max(0, 1 - T / .14); body.visible = T < .14;
-          cvs.style.cursor = '';
-          if (T > 3.5) next();
+          if (T > 3.5) rest(3.5 * (FLY_TEST ? 0 : 1));
           return;
         }
-        u += dt / dur;
-        if (u >= 1) { cvs.style.cursor = ''; next(); return; }
+        measure();
+        if (steer(dt)) { rest(0); return; }
         const w = 2 * Math.tan(THREE.MathUtils.degToRad(15)) * camera.position.z / VH;
-        size = Math.min(84, Math.max(42, Math.min(VW, VH) * .068));
-        const beat = 9 + 3.5 * Math.sin(T * .8 + wob); phase += dt * beat;                    // flurries of wingbeats, then slower ones
-        const a = path(u, T), b = path(Math.min(1.02, u + .012), T + .012 * dur);
-        [px, py] = a; py -= Math.sin(phase - .8) * size * .05;                              // each beat lifts the body
-        const want = Math.atan2(-(b[1] - a[1]), b[0] - a[0]) - Math.PI / 2;
-        head += Math.atan2(Math.sin(want - head), Math.cos(want - head)) * Math.min(1, dt * 4);
+        phase += dt * (9 + 3.5 * Math.sin(T * .8 + wob) + (near ? 2.5 : 0));                  // flurries of wingbeats, busier near the cursor
+        px = x; py = y - Math.sin(phase - .8) * size * .06;                                 // each beat lifts the body
         F.scale.setScalar(size * w / 2.2);
         F.position.set((px - VW / 2) * w, (VH / 2 - py) * w, 0);
-        F.rotation.set(.35 + .1 * Math.sin(T * 1.7), .28 * Math.sin(T * 1.1 + wob), head);
+        F.rotation.set(.35 + .1 * Math.sin(T * 1.7), .15 * Math.sin(T * 1.1 + wob) + turn * .1, -dir - Math.PI / 2);   // banks into its turns
         bodyMat.uniforms.uA.value = .42 + .62 * Math.sin(phase);
         cvs.style.cursor = over(mx, my) ? 'pointer' : '';
-      }, get dbg() { return { state, px, py, size, T }; } };
+      }, get dbg() { return { state, px, py, size, T, life, near, wait, speed, dir }; } };
     })();
 
     // ---------- 6. Loop ----------
