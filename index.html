@@ -691,6 +691,43 @@
       const dust = new THREE.Points(bg, dustMat);
       dust.frustumCulled = false; dust.renderOrder = 6; dust.visible = false; F.add(dust);
 
+      // Faint wake: a few white and Tiffany specks shed from the wings, drifting and fading behind it
+      const WN = 420, wPos = new Float32Array(WN * 3), wVel = new Float32Array(WN * 3), wInfo = new Float32Array(WN * 2).fill(-99);
+      const wg = new THREE.BufferGeometry();
+      const wAttr = [['position', wPos, 3], ['aVel', wVel, 3], ['aInfo', wInfo, 2]].map(([k, a, n]) => {
+        const b = new THREE.BufferAttribute(a, n); b.setUsage(THREE.DynamicDrawUsage); wg.setAttribute(k, b); return b; });
+      const wakeMat = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
+        uniforms: { uNow: { value: 0 }, uSize: { value: (LITE ? 1.8 : 1.6) * PR }, uFaint: { value: .95 } },            // uFaint = trail brightness
+        vertexShader: `uniform float uNow, uSize, uFaint; attribute vec3 aVel; attribute vec2 aInfo; varying vec3 vCol; varying float vA;
+          void main() {                                                   // aInfo = time shed, random seed
+            float age = uNow - aInfo.x, seed = aInfo.y, k = age / (1.1 + 1.3 * fract(seed * 5.7));
+            vec3 p = position + aVel * (1. - exp(-age * 1.6)) + vec3(sin(age * 1.9 + seed * 40.), cos(age * 1.6 + seed * 70.), 0.) * .012 * age;
+            vCol = fract(seed * 13.3) < .5 ? vec3(.9) : vec3(.42, .9, .86);
+            vA = k >= 0. && k < 1. ? uFaint * smoothstep(0., .08, k) * (1. - k * k) * (.75 + .25 * sin(age * 6. + seed * 50.)) : 0.;
+            gl_PointSize = uSize * (.8 + .5 * fract(seed * 3.1));
+            gl_Position = vA > 0. ? projectionMatrix * modelViewMatrix * vec4(p, 1.) : vec4(2., 2., 2., 1.);
+          }`,
+        fragmentShader: `varying vec3 vCol; varying float vA;
+          void main() { float g = 1. - smoothstep(.18, .5, length(gl_PointCoord - .5)); gl_FragColor = vec4(vCol, g * vA); }`
+      });
+      const wake = new THREE.Points(wg, wakeMat);
+      wake.frustumCulled = false; wake.renderOrder = 4; scene.add(wake);
+      let now = 0, wi = 0, owed = 0;
+      function shed(dt, w) {
+        owed += speed * dt * .275;                                     // about one speck every four pixels flown
+        if (owed < 1) return;
+        const c = Math.cos(dir), s = Math.sin(dir);
+        while (owed >= 1) {
+          owed--;
+          const back = R(0, .35) * size + Math.random() * speed * dt, side = (Math.random() + Math.random() - 1) * size * .42, i = wi++ % WN;
+          wPos.set([(px - c * back - s * side - VW / 2) * w, (VH / 2 - (py - s * back + c * side)) * w, 0], i * 3);
+          wVel.set([(c * R(.02, .22) * speed + R(-7, 7)) * w, (-s * R(.02, .22) * speed + R(-7, 7) - 5) * w, 0], i * 3);
+          wInfo.set([now, Math.random()], i * 2);
+        }
+        for (const b of wAttr) b.needsUpdate = true;
+      }
+
       const R = (a, b) => a + Math.random() * (b - a), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
       const FIRST = FLY_TEST ? 3 : 15, GAP = FLY_TEST ? 3 : 180, STAY = 15;   // seconds: first visit, gap after it is popped or leaves, time on screen
       const NEAR = 3, FAR = 4.5;                                      // notices the cursor within 3 x reach, lets go past 4.5 x reach
@@ -759,6 +796,7 @@
       });
       return { update(real) {
         const dt = Math.min(real, .05);
+        now += dt; wakeMat.uniforms.uNow.value = now;                     // keeps fading after the butterfly is gone
         if (state === 'wait') { if ((wait -= real) <= 0) launch(); return; }
         T += dt;
         if (state === 'burst') {
@@ -772,6 +810,7 @@
         const w = 2 * Math.tan(THREE.MathUtils.degToRad(15)) * camera.position.z / VH;
         phase += dt * (9 + 3.5 * Math.sin(T * .8 + wob) + (near ? 2.5 : 0));                  // flurries of wingbeats, busier near the cursor
         px = x; py = y - Math.sin(phase - .8) * size * .06;                                 // each beat lifts the body
+        shed(dt, w);
         F.scale.setScalar(size * w / 2.2);
         F.position.set((px - VW / 2) * w, (VH / 2 - py) * w, 0);
         F.rotation.set(.35 + .1 * Math.sin(T * 1.7), .15 * Math.sin(T * 1.1 + wob) + turn * .1, -dir - Math.PI / 2);   // banks into its turns
