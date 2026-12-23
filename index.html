@@ -601,11 +601,133 @@
       hx.globalAlpha = 1;
     }
 
+    // ---------- 5b. Visitor: every couple of minutes a small butterfly flutters past. Click it and it bursts into dust ----------
+    // Add ?fly to the address to see it straight away (for testing).
+    const FLY_TEST = new URLSearchParams(location.search).has('fly');
+    const fly = (() => {
+      if (reduced) return { update() {} };
+      const WING = `
+        vec3 wing(vec3 p, float a) {
+          float ax = abs(p.x), s = ax > .035 ? sign(p.x) : 0.;
+          return s != 0. ? vec3(s * ax * cos(a), p.y, p.z - ax * sin(a)) : p;
+        }`;
+      const F = new THREE.Group(); F.visible = false; F.rotation.order = 'ZXY'; scene.add(F);
+      const bodyMat = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
+        blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+        uniforms: { tImg: { value: imgTex }, tGlow: { value: glowTex }, uA: { value: 0 }, uFade: { value: 1 } },
+        vertexShader: `uniform float uA; varying vec2 vUv; ${WING}
+          void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(wing(position, uA), 1.); }`,
+        fragmentShader: `uniform sampler2D tImg, tGlow; uniform float uFade; varying vec2 vUv;
+          void main() {
+            vec3 c = pow(texture2D(tImg, vUv, -.5).rgb, vec3(.62));   // lifted so the veins survive at small size
+            vec3 g = texture2D(tGlow, vUv).rgb;
+            float solid = smoothstep(.03, .2, g.r);                      // wings are solid, so it reads in front of the big one
+            gl_FragColor = vec4(max(c - .03, 0.) + g * .25, solid * .9) * uFade;
+          }`
+      });
+      const body = new THREE.Mesh(new THREE.PlaneGeometry(SPAN, SPAN, 40, 1), bodyMat);
+      body.frustumCulled = false; body.renderOrder = 5; F.add(body);
+
+      const M = LITE ? 6000 : 11000, bg = new THREE.BufferGeometry(), rnd = new Float32Array(M * 4);
+      for (let i = 0; i < M; i++) {                                     // random direction on a sphere + a seed
+        const z = Math.random() * 2 - 1, a = Math.random() * 6.2832, r = Math.sqrt(1 - z * z);
+        rnd.set([Math.cos(a) * r, Math.sin(a) * r, z, Math.random()], i * 4);
+      }
+      bg.setAttribute('position', new THREE.BufferAttribute(hp.slice(0, M * 3), 3));
+      bg.setAttribute('aRnd', new THREE.BufferAttribute(rnd, 4));
+      const dustMat = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
+        uniforms: { uA: { value: 0 }, uT: { value: 0 }, uHit: { value: new THREE.Vector3() }, uVel: { value: new THREE.Vector3() },
+                    uSize: { value: (LITE ? 1.6 : 1.35) * PR } },
+        vertexShader: `uniform float uA, uT, uSize; uniform vec3 uHit, uVel; attribute vec4 aRnd; varying vec3 vCol; varying float vA; ${WING}
+          vec3 swirl(vec3 p) {                                            // smooth drifting flow, so the dust streams rather than sprays
+            return vec3(sin(p.y * 2.1 + p.z) + cos(p.z * 1.7 - p.y * 3.3), sin(p.z * 1.9 + p.x * 2.6) + cos(p.x * 1.6 - p.z), sin(p.x * 2.3 + p.y) + cos(p.y * 1.8 - p.x)) * .5;
+          }
+          void main() {
+            vec3 p = wing(position, uA);
+            float seed = aRnd.w, e = 1. - exp(-uT * 2.6);
+            vec3 away = p - uHit; away /= max(length(away), .15);
+            vec3 off = (away * .7 + aRnd.xyz * .75) * (.7 + 3.4 * pow(seed, 1.6)) * e + uVel * e * .6;
+            off += swirl(p * 1.3 + off * .9 + uT * .35) * (1.1 * uT / (1. + .35 * uT)) * (.4 + .6 * seed);
+            float life = 1.3 + 2.1 * fract(seed * 7.31), k = clamp(uT / life, 0., 1.), d = length(off);
+            vec3 c = mix(vec3(1.25), vec3(.506, .847, .816) * .98, smoothstep(.1, 1.3, d) * .92);   // same white → Tiffany dust
+            float tw = mix(1., .55 + .45 * sin(uT * (4. + 5. * seed) + seed * 60.), smoothstep(.1, .5, d));
+            vCol = c; vA = .9 * sqrt(1. - k) * (1. - k * k) * tw;
+            gl_PointSize = max(uSize * mix(1.15, .85, k), 1.);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(p + off, 1.);
+          }`,
+        fragmentShader: `varying vec3 vCol; varying float vA;
+          void main() { float g = 1. - smoothstep(.18, .5, length(gl_PointCoord - .5)); if (g * vA <= .003) discard; gl_FragColor = vec4(vCol, g * vA); }`
+      });
+      const dust = new THREE.Points(bg, dustMat);
+      dust.frustumCulled = false; dust.renderOrder = 6; dust.visible = false; F.add(dust);
+
+      const R = (a, b) => a + Math.random() * (b - a);
+      let state = 'wait', wait = FLY_TEST ? 3 : R(20, 35), u = 0, dur = 12, P = null, phase = 0, wob = 0, head = 0, px = -999, py = -999, size = 80, T = 0;
+      const next = () => { state = 'wait'; wait = FLY_TEST ? 3 : R(100, 150); F.visible = dust.visible = false; };
+      const at = (q, i) => { const m = 1 - q; return m * m * m * P[0][i] + 3 * m * m * q * P[1][i] + 3 * m * q * q * P[2][i] + q * q * q * P[3][i]; };
+      function launch() {
+        const L = Math.random() < .5, y = () => R(.14, .86);
+        P = [[-.12, y()], [R(.2, .4), y()], [R(.6, .8), y()], [1.12, y()]];
+        if (L) P.forEach(p => { p[0] = 1 - p[0]; });
+        u = 0; T = 0; dur = R(11, 15) * Math.min(1.25, Math.max(.6, VW / 1300)); phase = R(0, 6); wob = R(0, 6);
+        head = L ? Math.PI / 2 : -Math.PI / 2;
+        state = 'fly'; body.visible = F.visible = true; dust.visible = false; bodyMat.uniforms.uFade.value = 1;
+      }
+      function path(q, time) {                                            // wandering route in screen pixels, with a flutter on top
+        const amp = Math.min(VW, VH);
+        return [at(q, 0) * VW + Math.sin(time * 1.3 + wob) * amp * .022, at(q, 1) * VH + (Math.sin(time * 2.1 + wob * 2) * .028 + Math.sin(time * .9) * .02) * amp];
+      }
+      const over = (x, y) => state === 'fly' && Math.hypot(x - px, y - py) < Math.max(30, size * .6);
+      const xy = e => { const r = cvs.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+      let mx = -999, my = -999;
+      cvs.addEventListener('pointermove', e => { [mx, my] = xy(e); });
+      cvs.addEventListener('pointerleave', () => { mx = my = -999; });
+      cvs.addEventListener('pointerdown', e => {
+        const [x, y] = xy(e);
+        if (!over(x, y)) return;
+        const w = 2 * Math.tan(THREE.MathUtils.degToRad(15)) * camera.position.z / VH;       // world units per pixel
+        F.updateMatrixWorld();
+        dustMat.uniforms.uHit.value.copy(F.worldToLocal(v.set((x - VW / 2) * w, (VH / 2 - y) * w, 0))).multiplyScalar(.6);
+        dustMat.uniforms.uVel.value.set(0, .8, 0);                         // keeps a little of its forward motion (head = +y)
+        dustMat.uniforms.uA.value = bodyMat.uniforms.uA.value; dustMat.uniforms.uT.value = 0;
+        dust.visible = true; state = 'burst'; T = 0;
+      });
+      return { update(dt) {
+        dt = Math.min(dt, .05);
+        if (state === 'wait') { if ((wait -= dt) <= 0) launch(); return; }
+        T += dt;
+        if (state === 'burst') {
+          dustMat.uniforms.uT.value = T;
+          bodyMat.uniforms.uFade.value = Math.max(0, 1 - T / .14); body.visible = T < .14;
+          cvs.style.cursor = '';
+          if (T > 3.5) next();
+          return;
+        }
+        u += dt / dur;
+        if (u >= 1) { cvs.style.cursor = ''; next(); return; }
+        const w = 2 * Math.tan(THREE.MathUtils.degToRad(15)) * camera.position.z / VH;
+        size = Math.min(130, Math.max(64, Math.min(VW, VH) * .105));
+        const beat = 9 + 3.5 * Math.sin(T * .8 + wob); phase += dt * beat;                    // flurries of wingbeats, then slower ones
+        const a = path(u, T), b = path(Math.min(1.02, u + .012), T + .012 * dur);
+        [px, py] = a; py -= Math.sin(phase - .8) * size * .05;                              // each beat lifts the body
+        const want = Math.atan2(-(b[1] - a[1]), b[0] - a[0]) - Math.PI / 2;
+        head += Math.atan2(Math.sin(want - head), Math.cos(want - head)) * Math.min(1, dt * 4);
+        F.scale.setScalar(size * w / 2.2);
+        F.position.set((px - VW / 2) * w, (VH / 2 - py) * w, 0);
+        F.rotation.set(.35 + .1 * Math.sin(T * 1.7), .28 * Math.sin(T * 1.1 + wob), head);
+        bodyMat.uniforms.uA.value = .42 + .62 * Math.sin(phase);
+        cvs.style.cursor = over(mx, my) ? 'pointer' : '';
+      }, get dbg() { return { state, px, py, size, T }; } };
+    })();
+
     // ---------- 6. Loop ----------
     const clock = new THREE.Clock();
     let started = false, frames = 0, thinned = false, lastT = 0, frameDt = 1;
     function frame() {
       const t = clock.getElapsedTime(), tt = reduced ? 0 : t;
+      fly.update(t - lastT);
       frameDt = Math.min(2, Math.max(.25, (t - lastT) * 60)); lastT = t;   // 1 = one 60fps frame
       vu.uDt.value = offVar.material.uniforms.uDt.value = frameDt;
       tiltX += ((active ? ndc.x : 0) - tiltX) * .03;
