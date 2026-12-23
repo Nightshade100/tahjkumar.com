@@ -676,7 +676,7 @@
             vec3 p = wing(position, uA);
             float seed = aRnd.w, e = 1. - exp(-uT * 2.6);
             vec3 away = p - uHit; away /= max(length(away), .15);
-            vec3 off = (away * .7 + aRnd.xyz * .75) * (.9 + 4.4 * pow(seed, 1.6)) * e + uVel * e * .6;
+            vec3 off = (away * .7 + aRnd.xyz * .75) * (1.4 + 6.6 * pow(seed, 1.6)) * e + uVel * e * .6;
             off += swirl(p * 1.3 + off * .9 + uT * .35) * (1.1 * uT / (1. + .35 * uT)) * (.4 + .6 * seed);
             float life = 1.3 + 2.1 * fract(seed * 7.31), k = clamp(uT / life, 0., 1.), d = length(off);
             vec3 c = mix(vec3(1.25), vec3(.506, .847, .816) * .98, smoothstep(.1, 1.3, d) * .92);   // same white → Tiffany dust
@@ -693,11 +693,12 @@
 
       const R = (a, b) => a + Math.random() * (b - a), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
       const FIRST = FLY_TEST ? 3 : 15, GAP = FLY_TEST ? 3 : 180, STAY = 15;   // seconds: first visit, gap after it is popped or leaves, time on screen
-      const NEAR = 3, FAR = 4.5;                                      // notices the cursor within 3 butterfly widths, lets go past 4.5
+      const NEAR = 3, FAR = 4.5;                                      // notices the cursor within 3 x reach, lets go past 4.5 x reach
       let state = 'wait', wait = FIRST, life = 0, near = false, T = 0, phase = 0, wob = 0, size = 50;
       let x = 0, y = 0, dir = 0, turn = 0, speed = 0, px = -999, py = -999, goal = [0, 0], goalT = 0, exit = 0;
       let mx = -9999, my = -9999;                                     // cursor (or finger), far away when there is none
-      const measure = () => { size = Math.min(84, Math.max(42, Math.min(VW, VH) * .068)); };
+      let reach = 50;                                                 // how far it notices the cursor and how wide it loops (separate from its size)
+      const measure = () => { const m = Math.min(VW, VH); size = Math.min(56, Math.max(28, m * .045)); reach = Math.min(84, Math.max(42, m * .068)); };
       function rest(after) { state = 'wait'; wait = GAP - after; near = false; F.visible = dust.visible = false; cvs.style.cursor = ''; }
       function launch() {                                              // slip in from a random edge, heading roughly inwards
         measure();
@@ -710,12 +711,12 @@
       function pickGoal() {                                            // next spot to swoop to, relative to the cursor
         const from = Math.atan2(y - my, x - mx), through = Math.random() < .4;
         const a = through ? from + Math.PI + R(-.5, .5) : from + R(.8, 2.4) * (Math.random() < .5 ? -1 : 1);
-        const r = size * (through ? R(1.2, 2.1) : R(.5, 2));
+        const r = reach * (through ? R(1.2, 2.1) : R(.5, 2));
         goal = [Math.cos(a) * r, Math.sin(a) * r]; goalT = R(.6, 1.4);
       }
       function steer(dt) {
         const d = Math.hypot(mx - x, my - y), was = near;
-        near = d < size * (near ? FAR : NEAR);
+        near = d < reach * (near ? FAR : NEAR);
         if (near && !was) pickGoal();
         if (!near) life -= dt;                                         // the countdown is paused while the cursor keeps it company
         const base = Math.min(190, Math.max(70, VW * .1));
@@ -724,7 +725,7 @@
         if (near) {
           const inside = (g, max) => Math.min(max - size * .5, Math.max(size * .5, g));
           const gx = inside(mx + goal[0], VW), gy = inside(my + goal[1], VH);
-          if ((goalT -= dt) <= 0 || Math.hypot(gx - x, gy - y) < size * .45) pickGoal();
+          if ((goalT -= dt) <= 0 || Math.hypot(gx - x, gy - y) < reach * .45) pickGoal();
           want = wrap(Math.atan2(gy - y, gx - x) - dir) * 4.5 + drift * .5; agility = 5.2; pace = 1.15 + .25 * Math.sin(T * 2.3 + wob);
         } else if (life <= 0) {                                        // time's up: head for the nearest edge
           if (was || !exit) { const e = [x, VW - x, y, VH - y], i = e.indexOf(Math.min(...e)); exit = [Math.PI, 0, -Math.PI / 2, Math.PI / 2][i] + 10; }
