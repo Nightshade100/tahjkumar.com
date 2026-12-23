@@ -648,7 +648,7 @@
             vec3 p = wing(position, uA);
             float seed = aRnd.w, e = 1. - exp(-uT * 2.6);
             vec3 away = p - uHit; away /= max(length(away), .15);
-            vec3 off = (away * .7 + aRnd.xyz * .75) * (.7 + 3.4 * pow(seed, 1.6)) * e + uVel * e * .6;
+            vec3 off = (away * .7 + aRnd.xyz * .75) * (.9 + 4.4 * pow(seed, 1.6)) * e + uVel * e * .6;
             off += swirl(p * 1.3 + off * .9 + uT * .35) * (1.1 * uT / (1. + .35 * uT)) * (.4 + .6 * seed);
             float life = 1.3 + 2.1 * fract(seed * 7.31), k = clamp(uT / life, 0., 1.), d = length(off);
             vec3 c = mix(vec3(1.25), vec3(.506, .847, .816) * .98, smoothstep(.1, 1.3, d) * .92);   // same white → Tiffany dust
@@ -708,7 +708,7 @@
         u += dt / dur;
         if (u >= 1) { cvs.style.cursor = ''; next(); return; }
         const w = 2 * Math.tan(THREE.MathUtils.degToRad(15)) * camera.position.z / VH;
-        size = Math.min(130, Math.max(64, Math.min(VW, VH) * .105));
+        size = Math.min(84, Math.max(42, Math.min(VW, VH) * .068));
         const beat = 9 + 3.5 * Math.sin(T * .8 + wob); phase += dt * beat;                    // flurries of wingbeats, then slower ones
         const a = path(u, T), b = path(Math.min(1.02, u + .012), T + .012 * dur);
         [px, py] = a; py -= Math.sin(phase - .8) * size * .05;                              // each beat lifts the body
