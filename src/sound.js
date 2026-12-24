@@ -3,16 +3,16 @@
 const FILES = { core: '/projects/sounds.mp3?v=bf9d88f7', garden: '/projects/garden/sounds.mp3?v=1f9ce5d8' };
 const CUTS = { core: {dust:[0.12,3.164],tap:[3.4037,1.549],open:[5.0729,1.661],close:[6.8536,1.668],link:[8.642,1.636],back:[10.3976,1.708],soundOn:[12.2251,2.24],absorb:[14.5847,3.42],charge:[18.1243,4.758],away:[23.0025,3.924]}, garden: {crystal:[0.12,4.988],sol:[5.2282,5.268],bloom:[10.6162,3.537],frost:[14.2733,4.384],ember:[18.7778,5.256],leaf:[24.1539,4.178],rain:[28.4523,4.698],snow:[33.2702,5.134],mist:[38.5243,5.69],twin:[44.3343,4.815],nova:[49.2695,9.844],a_crystal:[59.2338,2.516],a_sol:[61.87,2.6],a_frost:[64.59,2.383],a_ember:[67.0926,2.576],a_snow:[69.7887,2.598],a_twin:[72.5063,2.305],twin1:[74.9311,3.169],twin2:[78.2205,3.148],clear:[81.4888,3.841],label:[85.4501,1.3],cancel:[86.8701,1.3],unlock:[88.2901,3.525],netOn:[91.9352,2.479],netOff:[94.5346,2.406],drop:[97.0603,2.685],scoop0:[99.8649,2.169],scoop1:[102.1537,2.2],scoop2:[104.4737,2.0]} };      // name: [starts at, lasts]
 const SCALE = [69, 71, 74, 76, 78, 81, 83, 86, 88, 90, 93, 95], NOTES = [['scoop0', 71], ['scoop1', 79], ['scoop2', 87]];
-const VOLUME = .4;                                         // how loud everything is, from 0 to 1
 const has = typeof window !== 'undefined', AC = has && (window.AudioContext || window.webkitAudioContext), OAC = has && (window.OfflineAudioContext || window.webkitOfflineAudioContext);
-let ctx = null, out = null, off = false, wanted = ['core']; const banks = {}, ready = {}, last = {};
-try { off = localStorage.getItem('sound') === 'off'; } catch {}
+let ctx = null, out = null, master = null, off = false, level = .5, wanted = ['core']; const banks = {}, ready = {}, last = {};
+try { off = localStorage.getItem('sound') === 'off'; const v = parseFloat(localStorage.getItem('volume')); if (v >= 0 && v <= 1) level = v; } catch {}
+const loud = () => level ** 1.32;                                 // slider to loudness: halfway is the normal, soft level
 const load = n => banks[n] || (banks[n] = AC && OAC ? fetch(FILES[n]).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => new Promise((yes, no) => new OAC(1, 1, 32000).decodeAudioData(b, yes, no))).then(b => ready[n] = b).catch(() => null) : Promise.resolve(null));
 export const gardenSounds = () => { wanted = ['core', 'garden']; };
 const active = () => !navigator.userActivation || navigator.userActivation.hasBeenActive;      // browsers only allow sound after a click or key press
 function wake() {
   if (off || !AC || !active()) return;
-  if (!ctx) { try { ctx = new AC(); } catch { return; } out = ctx.createGain(); out.gain.value = .9; const c = ctx.createDynamicsCompressor(); c.threshold.value = -12; c.knee.value = 12; c.ratio.value = 4; c.attack.value = .006; c.release.value = .3; const v = ctx.createGain(); v.gain.value = VOLUME; out.connect(c); c.connect(v); v.connect(ctx.destination); }      // only leans in when a lot is happening at once
+  if (!ctx) { try { ctx = new AC(); } catch { return; } out = ctx.createGain(); out.gain.value = .9; const c = ctx.createDynamicsCompressor(); c.threshold.value = -12; c.knee.value = 12; c.ratio.value = 4; c.attack.value = .006; c.release.value = .3; master = ctx.createGain(); master.gain.value = loud(); out.connect(c); c.connect(master); master.connect(ctx.destination); }      // only leans in when a lot is happening at once
   if (ctx.state !== 'running') ctx.resume().catch(() => {});
 }
 function start(bank, name, { pan = 0, vol = 1, rate = 1 } = {}) {
@@ -35,10 +35,21 @@ if (has) {
   for (const k of ['pointerdown', 'pointerup', 'keydown']) addEventListener(k, wake, { passive: true, capture: true });
   document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) setTimeout(() => { if (document.hidden) ctx.suspend(); }, 700); else if (!off) ctx.resume().catch(() => {}); });
 }
-// The speaker button: remembers the choice, and is shared by every page
-export function soundButton(b) {
-  if (!b) return; const show = () => { b.setAttribute('aria-pressed', !off); b.setAttribute('aria-label', off ? 'Turn sound on' : 'Turn sound off'); b.title = off ? 'Sound off' : 'Sound on'; }; show();
-  b.addEventListener('click', () => { off = !off; try { localStorage.setItem('sound', off ? 'off' : 'on'); } catch {} show(); if (off) { if (ctx) ctx.suspend(); } else { wake(); wanted.forEach(load); sound('soundOn'); } });
+// The speaker button, on every page: opens a small slider with a mute button beside it. Both choices are remembered
+export function volume(b) {
+  if (!b) return; const pop = document.createElement('div'), icon = b.innerHTML; pop.id = 'volume'; pop.setAttribute('role', 'group'); pop.setAttribute('aria-label', 'Volume');
+  pop.innerHTML = `<button type="button">${icon}</button><input type="range" min="0" max="100" step="1" aria-label="Volume">`; document.body.append(pop); const [mute, bar] = pop.children;
+  const keep = () => { try { localStorage.setItem('sound', off ? 'off' : 'on'); localStorage.setItem('volume', level.toFixed(2)); } catch {} };
+  const show = () => { const v = off ? 0 : level, n = v === 0 ? 'none' : v < .5 ? 'low' : 'high'; bar.value = Math.round(v * 100); bar.style.setProperty('--v', v * 100 + '%'); for (const x of [b, mute]) x.dataset.level = n; mute.setAttribute('aria-label', off ? 'Turn sound on' : 'Turn sound off'); mute.title = off ? 'Sound off' : 'Sound on'; };
+  const apply = () => { if (master) master.gain.setTargetAtTime(loud(), ctx.currentTime, .02); if (!off) { wake(); wanted.forEach(load); } else if (ctx) ctx.suspend(); show(); keep(); };
+  const open = on => { pop.classList.toggle('on', on); b.setAttribute('aria-expanded', on); };
+  b.addEventListener('click', () => { const on = !pop.classList.contains('on'); sound(on ? 'open' : 'close'); open(on); });
+  mute.addEventListener('click', () => { off = !off; if (!off && level < .05) level = .5; apply(); if (!off) sound('soundOn'); });
+  let before = level; bar.addEventListener('pointerdown', () => { before = level; });                         // slid down to nothing: unmuting goes back to where it was
+  bar.addEventListener('input', () => { const v = bar.value / 100; off = v === 0; level = v || before; apply(); });
+  bar.addEventListener('change', () => { if (!off) sound('link'); });                                      // let go: hear the new level
+  addEventListener('pointerdown', e => { if (!pop.contains(e.target) && !b.contains(e.target)) open(false); }); addEventListener('keydown', e => { if (e.key === 'Escape') open(false); });
+  show(); open(false);
 }
 // Links that leave the page wait a blink so that their sound is heard
 export function soundLink(a, name = 'link') {

@@ -1,6 +1,6 @@
 // Butterfly garden. Plain WebGL, no libraries: every resting butterfly is drawn in one go, effects are worked out on the graphics card.
 import SHARDS from './shards.json';
-import { sound, inBunch, gardenSounds, soundButton, soundLink } from './sound.js';
+import { sound, inBunch, gardenSounds, volume, soundLink } from './sound.js';
 
 // tint = wings, speck = trail and name colour, n = how many on a computer, fill = how solid the wings look, glow = [colour, strength]
 const KINDS = {
@@ -581,7 +581,7 @@ async function start() {
   $('no').addEventListener('click', () => { sound('cancel'); sure(false); }); $('yes').addEventListener('click', () => { if (!$('sure').classList.contains('on')) return; sound('clear'); sure(false); clearGarden(); });
   if (matchMedia('(hover: none)').matches) $('how').textContent = 'tap';
   $('net').addEventListener('click', e => { menu(false); sure(false); if (!net.on) { const q = $('net').getBoundingClientRect(); net.x = net.tx = e.clientX || q.left; net.y = net.ty = (e.clientY || q.top) + (small ? 90 : 0); } sound(net.on ? 'netOff' : 'netOn'); toggleNet(!net.on); });
-  gardenSounds(); soundButton($('sound')); soundLink($('back'), 'back');
+  gardenSounds(); volume($('sound')); soundLink($('back'), 'back');
   addEventListener('keydown', e => { if (e.key === 'Escape') { toggleNet(false); menu(false); sure(false); } });
   addEventListener('pointerdown', e => { if (!e.target.closest('#menu, #count')) menu(false); if (!e.target.closest('#sure, #clear')) sure(false); });
   function found(kind) {                                            // first time only: "You found Sol" at the top, the tally at the bottom

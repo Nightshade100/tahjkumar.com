@@ -33,11 +33,20 @@
     #back:hover, #back:focus-visible { color: var(--fg); outline: none; }
     #count { top: var(--pad); right: var(--pad); font: 400 max(12px, 1.5vmin)/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); background: none; border: 0; cursor: pointer; transition: color .3s; }
     #count::before { content: ""; position: absolute; inset: -14px; } #count:hover, #count:focus-visible, #count[aria-expanded="true"] { color: var(--fg); outline: none; }
-    /* Speaker: sound on or off, remembered for next time */
-    #sound { bottom: calc(var(--pad) - 6px); right: calc(var(--pad) - 9px);  border-radius: 99px; background: rgba(5, 6, 8, .82); z-index: 2; padding: 0; color: var(--muted); background: none; border: 0; cursor: pointer; transition: color .3s; }
-    #sound svg { display: block; width: max(17px, 2.1vmin); height: max(17px, 2.1vmin); } #sound::before { content: ""; position: absolute; inset: -14px; } #sound:hover, #sound:focus-visible { color: var(--fg); outline: none; }
-    #sound .on, #sound .no { transition: opacity .25s; } #sound .no, #sound[aria-pressed="false"] .on { opacity: 0; } #sound[aria-pressed="false"] .no { opacity: 1; }
-    #sound { padding: 6px 9px; background: rgba(5, 6, 8, .82); }
+    /* Speaker: opens the volume slider */
+    #sound { top: var(--pad); right: calc(var(--pad) + 5ch + 1.35em + 38px); font: 400 max(12px, 1.5vmin)/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); background: none; border: 0; cursor: pointer; transition: color .3s, right .9s cubic-bezier(.2,.7,.2,1); }
+    #net.on ~ #sound { right: calc(var(--pad) + 5ch + 2.85em + 58px); }
+    #sound svg { display: block; width: 1.5em; height: 1.5em; margin: -.25em 0; } #sound::before { content: ""; position: absolute; inset: -14px -9px -14px -14px; } #sound:hover, #sound:focus-visible, #sound[aria-expanded="true"] { color: var(--fg); outline: none; }
+    #sound path, #volume path { transition: opacity .2s; } [data-level] .no, [data-level="low"] .w2, [data-level="none"] .w1, [data-level="none"] .w2 { opacity: 0; } [data-level="none"] .no { opacity: 1; }
+    #volume { position: fixed; z-index: 4; top: calc(var(--pad) + 30px); right: var(--pad); display: flex; align-items: center; gap: 6px; padding: 5px 20px 5px 6px; border-radius: 999px; background: rgba(9, 12, 17, .88); border: 1px solid rgba(200, 225, 255, .2);
+      opacity: 0; visibility: hidden; transform: translateY(-8px) scale(.98); transform-origin: top right; transition: opacity .22s, transform .3s cubic-bezier(.2,.7,.2,1), visibility 0s .3s; }
+    #volume.on { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+    #volume button { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; transition: color .2s, background .2s; } #volume button:hover, #volume button:focus-visible { color: var(--fg); background: rgba(200, 225, 255, .1); outline: none; } #volume svg { width: 18px; height: 18px; }
+    #volume input { -webkit-appearance: none; appearance: none; width: 132px; height: 36px; margin: 0; background: none; cursor: pointer; touch-action: none; }
+    #volume input::-webkit-slider-runnable-track { height: 3px; border-radius: 9px; background: linear-gradient(90deg, #a9efe6 var(--v, 50%), rgba(200, 225, 255, .22) var(--v, 50%)); }
+    #volume input::-moz-range-track { height: 3px; border-radius: 9px; background: rgba(200, 225, 255, .22); } #volume input::-moz-range-progress { height: 3px; border-radius: 9px; background: #a9efe6; }
+    #volume input::-webkit-slider-thumb { -webkit-appearance: none; width: 15px; height: 15px; margin-top: -6px; border-radius: 50%; background: #f2fbff; box-shadow: 0 0 10px rgba(129, 216, 208, .65); } #volume input::-moz-range-thumb { width: 15px; height: 15px; border: 0; border-radius: 50%; background: #f2fbff; box-shadow: 0 0 10px rgba(129, 216, 208, .65); }
+    #volume input:focus { outline: none; } #volume input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px rgba(169, 239, 230, .45); }
     /* Bin: clears the garden */
     #clear { top: var(--pad); right: calc(var(--pad) + 5ch + 18px); font: 400 max(12px, 1.5vmin)/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); background: none; border: 0; cursor: pointer; transition: color .3s; }
     #clear svg { display: block; width: 1.35em; height: 1.35em; margin: -.19em 0; } #clear::before { content: ""; position: absolute; inset: -14px -9px -14px -14px; } #clear:hover, #clear:focus-visible { color: var(--fg); outline: none; }
@@ -79,7 +88,7 @@
     #nogl { display: none; position: fixed; inset: 0; place-items: center; padding: var(--pad); text-align: center; line-height: 1.5; } .nogl #nogl { display: grid; } .nogl #hint, .nogl #count, .nogl #clear, .nogl #net, .nogl #sound { display: none; }
     @media (prefers-reduced-motion: reduce) { .pop { --from: 0 !important; transition-duration: .2s; filter: none; } }
   </style>
-  <script type="module" src="garden.js?v=750065e5"></script>
+  <script type="module" src="garden.js?v=9079d998"></script>
 </head>
 <body>
   <canvas id="garden" role="img" aria-label="Glowing butterflies flying over a dark garden. Click one to see what it does"></canvas>
@@ -88,8 +97,8 @@
   <button id="clear" class="corner" type="button" aria-label="Clear garden" title="Clear garden" aria-expanded="false" aria-controls="sure"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="lid"><path d="M4 6.5h16M9 6.5V4.6c0-.6.5-1.1 1.1-1.1h3.8c.6 0 1.1.5 1.1 1.1v1.9"/></g><path d="M6 6.5l.9 12.6c.05.8.7 1.4 1.5 1.4h7.2c.8 0 1.45-.6 1.5-1.4L18 6.5M10 10.8v5.6M14 10.8v5.6"/></svg></button>
   <div id="sure" role="group" aria-label="Clear the garden?"><span>Clear the garden?</span><button id="no" type="button">Cancel</button><button id="yes" type="button">Clear</button></div>
   <button id="count" class="corner" type="button" aria-expanded="false" aria-controls="menu"></button>
+  <button id="sound" class="corner" type="button" aria-label="Volume" title="Volume" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.500v5h3.500l4.500 4v-13l-4.500 4z"/><path class="w1" d="M15.500 9.300a4 4 0 0 1 0 5.400"/><path class="w2" d="M18 6.800a7.500 7.500 0 0 1 0 10.400"/><path class="no" d="M15.800 9.700l4.600 4.600M20.400 9.700l-4.600 4.600"/></svg></button>
   <div id="menu" role="region" aria-label="Butterflies you have caught"><ul id="list"></ul></div>
-  <button id="sound" class="corner" type="button" aria-label="Turn sound off" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.500v5h3.500l4.500 4v-13l-4.500 4z"/><g class="on"><path d="M15.500 9.300a4 4 0 0 1 0 5.400M18 6.800a7.500 7.500 0 0 1 0 10.400"/></g><path class="no" d="M15.800 9.700l4.600 4.600M20.400 9.700l-4.600 4.600"/></svg></button>
   <a id="back" class="corner small" href="/#projects">Projects</a>
   <div id="hint" class="corner small">Touch a butterfly</div>
   <div id="you" class="pop" role="status">You found <span id="kind"></span></div>

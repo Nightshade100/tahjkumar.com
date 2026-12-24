@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { sound, soundButton, soundLink } from './sound.js';
+import { sound, volume, soundLink } from './sound.js';
 import { GPUComputationRenderer } from 'three/addons/misc/GPUComputationRenderer.js';
 
 const cvs = document.getElementById('stage');
@@ -775,7 +775,7 @@ function begin(mode, absorbed = false) {
   if (mode === 'back') { showList(false); homeAt = performance.now() / 1000; fly.again(); }
   if (mode === 'games') { B.visible = false; showList(true); pulseA.value = 0; } else B.visible = true;
 }
-soundButton(document.getElementById('sound')); document.querySelectorAll('.links a, a.row').forEach(a => soundLink(a));
+volume(document.getElementById('sound')); document.querySelectorAll('.links a, a.row').forEach(a => soundLink(a));
 document.getElementById('back').addEventListener('click', e => { sound('back'); e.preventDefault(); history.pushState(null, '', location.pathname + location.search); });
 const mBasis = new THREE.Matrix4(), fwd = new THREE.Vector3(), nrm = new THREE.Vector3(), rgt = new THREE.Vector3(), qAim = new THREE.Quaternion(), qTurn = new THREE.Quaternion();
 function along(P, u) {                                        // smooth curve through the points
