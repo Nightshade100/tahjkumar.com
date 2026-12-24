@@ -418,10 +418,10 @@ async function start() {
   });
   const side = b => b.px / VW * 2 - 1;                              // sounds come from where the butterfly is
   function touch(b) {
-    if (b.side) { sound('twin' + b.gen, { pan: side(b) }); split(b); return; }                                // one of Twin's halves: doesn't add to the tally
+    if (b.side) { sound('twin' + b.gen, { pan: side(b) }); const small = [1, .7, .48][b.gen]; dropSeed(b, { small, bright: .45 + .55 * small }); split(b); return; }                                // one of Twin's halves: doesn't add to the tally
     const k = b.size / 2.2, dx = (mx - b.px) / k, dy = -(my - b.py) / k, h = b.head, c = Math.cos(-h), s = Math.sin(-h);
     b.hit = b.kind === 'dust' ? [(c * dx - s * dy) * .6, (s * dx + c * dy) * .6] : [dx * .6, dy * .6];
-    if (b.kind === 'sol' || b.kind === 'twin') dropSeed(b);            // Twin's halves never reach here, so only its first click drops one
+    if (b.kind === 'sol' || b.kind === 'twin') dropSeed(b);            // Twin's halves drop their own, above: the smaller the half, the smaller the flower
     sound(b.kind, { pan: side(b) });
     if (b.kind === 'sol') b.act = 0; else pop(b);
     found(b.kind);
@@ -513,8 +513,8 @@ async function start() {
     }
     flowers.push({ ...o, x, goal: o.h, top: o.h * 1.6, back: 0 });
   }
-  function sprout(kind, x) {
-    const G = GROWS[kind], star = G.shape === 'star', h = Math.max(VH * R(...(G.tall || [.17, .3])), star ? above() : 0); plant({ x, h, full: h, lean: star ? R(-.07, .07) : R(-.2, .2), g: 0, petal: G.petal, shape: Array.isArray(G.shape) ? G.shape[Math.random() * G.shape.length | 0] : G.shape || 'flower', scale: G.scale || 1, pace: G.pace || 1.1, tune: R(0, 1) });
+  function sprout(kind, x, small = 1) {
+    const G = GROWS[kind], star = G.shape === 'star', h = Math.max(VH * R(...(G.tall || [.17, .3])), star ? above() : 0) * small; plant({ x, h, full: h, lean: star ? R(-.07, .07) : R(-.2, .2), g: 0, petal: small < 1 ? [...G.petal.slice(0, 3), G.petal[3] * small ** 1.1] : G.petal, shape: Array.isArray(G.shape) ? G.shape[Math.random() * G.shape.length | 0] : G.shape || 'flower', scale: (G.scale || 1) * small, pace: G.pace || 1.1, tune: R(0, 1) });
   }
   const dropSeed = (b, o) => { const x = b.px; fx.push({ kind: 'seed', from: b.kind, petal: GROWS[b.kind].petal, act: 0, dir: 0, speed: 0, px: x, py: b.py + b.size * .3, x0: x, vy: 20, fall: .3, bright: 1, spot: o && o.spot !== undefined ? o.spot : room(x), wob: R(0, 6), owed: 0, fade: 1, ...o }); };
   // Seeds that come a moment after the click: Ember's falling sparks (one takes root), Nova's star, and Dust's pollen, which copies the nearest plant
@@ -632,7 +632,7 @@ async function start() {
         if (f.py > VH - 5) {
           if (f.from === 'dust') for (const q of flowers) if (Math.abs(q.x - f.px) < 30) feed(q, 1.016);
           if (f.copy) { if (!f.dud) plant({ ...f.copy, x: f.px, back: 0, h: f.copy.full * R(.58, .74), scale: f.copy.scale * (f.copy.young ? 1 : .74), young: true, g: 0, old: false, lean: R(-.2, .2), tune: R(0, 1) }); }
-          else if (!f.dud) sprout(f.from, f.px);
+          else if (!f.dud) sprout(f.from, f.px, f.small);
           f.act = 99;
         }
         continue;
