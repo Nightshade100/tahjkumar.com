@@ -129,6 +129,10 @@ const simReady = renderer.compileAsync(warm, new THREE.Camera());
 renderer.setRenderTarget(null);
 
 // ---------- 2. Sample particles from the painted butterfly ----------
+// Hand control back to the browser every few milliseconds, so clicks and drawing never have to wait
+let sliceStart = performance.now();
+const pause = () => window.scheduler?.yield ? scheduler.yield() : new Promise(done => { const c = new MessageChannel(); c.port1.onmessage = done; c.port2.postMessage(0); });
+const breathe = async () => { if (performance.now() - sliceStart > 10) { await pause(); sliceStart = performance.now(); } };
 const srcImg = document.getElementById('still'); await srcImg.decode();   // the still picture already in the page
 const art = document.createElement('canvas'); art.width = art.height = S;
 const ag = art.getContext('2d', { willReadFrequently: true });
@@ -136,6 +140,7 @@ ag.drawImage(srcImg, 0, 0, S, S);
 const img = ag.getImageData(0, 0, S, S).data;
 // Exact outline of the butterfly, on a small grid: 1 = wing or body, 0 = empty space or glow.
 // Flood-fill the background from a corner; whatever it can't reach is butterfly.
+await breathe();
 const MS = 512, wings = (() => {
   const n = MS, c = document.createElement('canvas'); c.width = c.height = n;
   const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(art, 0, 0, n, n);
@@ -157,16 +162,17 @@ const MS = 512, wings = (() => {
 })();
 const onWing = (x, y) => wings[(y >> 2) * MS + (x >> 2)];          // same, for a pixel of the full-size picture
 
+await breathe();
 // Brightness lookup (r+g+b → 0..1) so the four million pixels need no maths each
 const LUM = new Float32Array(766), WT = new Float32Array(766);
 for (let q = 0; q < 766; q++) { LUM[q] = Math.max(0, q / 765 - .04) / .96; WT[q] = Math.pow(LUM[q], 1.2); }
 const sum = i => img[i] + img[i + 1] + img[i + 2];
-const home = new Float32Array(N * 4), col = new Float32Array(N * 3), side = new Float32Array(N), ref = new Float32Array(N * 2);
+const home = new Float32Array(N * 4), col = new Float32Array(N * 3), ref = new Float32Array(N * 2);
 let W = 0;
-for (let y = 0, i = 0; y < S; y++) for (let x = 0; x < S; x++, i++) if (onWing(x, y)) W += WT[sum(i * 4)];
+for (let y = 0, i = 0; y < S; y++) { for (let x = 0; x < S; x++, i++) if (onWing(x, y)) W += WT[sum(i * 4)]; if (!(y & 63)) await breathe(); }
 const step = Math.sqrt(W / N) * 1.04;   // aim slightly under N so the whole image is covered
 let n = 0;
-for (let y = 0; y < S; y += step) for (let x = 0; x < S; x += step) {
+for (let y = 0, row = 0; y < S; y += step, row++) { if (!(row & 15)) await breathe(); for (let x = 0; x < S; x += step) {
   if (n >= N) break;
   const px = x + Math.random() * step, py = y + Math.random() * step;
   const i = ((py | 0) * S + (px | 0)) * 4, a = onWing(px, py) ? WT[sum(i)] : 0;       // dust comes from the wings and body only, never the glow
@@ -176,23 +182,22 @@ for (let y = 0; y < S; y += step) for (let x = 0; x < S; x += step) {
   home[n * 4 + 2] = ax > .05 ? -0.14 * Math.pow(ax, 1.5) + (Math.random() - .5) * .025 : (Math.random() - .5) * .05;
   home[n * 4 + 3] = Math.random();
   const w = Math.min(1, .35 + LUM[sum(i)]); col[n * 3] = w; col[n * 3 + 1] = w; col[n * 3 + 2] = w;   // white
-  side[n] = ax > .035 ? Math.sign(wx) : 0;
   n++;
-}
+} }
 const filled = n;
 while (n < N) {                                   // top up any shortfall by echoing existing points
   const j = (Math.random() * filled) | 0;
   for (let c = 0; c < 4; c++) home[n * 4 + c] = home[j * 4 + c];
   home[n * 4] += (Math.random() - .5) * .006; home[n * 4 + 1] += (Math.random() - .5) * .006;
   for (let c = 0; c < 3; c++) col[n * 3 + c] = col[j * 3 + c];
-  side[n] = side[j]; n++;
+  n++;
 }
 // Shuffle so any leading slice is an even sample (used for auto-thinning on slow machines)
 for (let i = N - 1; i > 0; i--) {
   const j = (Math.random() * (i + 1)) | 0;
   for (let c = 0; c < 4; c++) { const t = home[i * 4 + c]; home[i * 4 + c] = home[j * 4 + c]; home[j * 4 + c] = t; }
   for (let c = 0; c < 3; c++) { const t = col[i * 3 + c]; col[i * 3 + c] = col[j * 3 + c]; col[j * 3 + c] = t; }
-  const t = side[i]; side[i] = side[j]; side[j] = t;
+  if (!(i & 16383)) await breathe();
 }
 for (let i = 0; i < N; i++) { ref[i * 2] = (i % TS + .5) / TS; ref[i * 2 + 1] = (((i / TS) | 0) + .5) / TS; }
 
@@ -201,6 +206,7 @@ const box = { fore: [.06, 1.097, .08, .965], hind: [.06, .882, -.953, .08] };
 tHome.image.data.set(home); tHome.needsUpdate = true;
 
 // ---------- 3. Particles: flap their wings, glow, brighten when disturbed ----------
+await breathe();
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#040507');
 const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
@@ -209,14 +215,17 @@ const hp = new Float32Array(N * 3);
 for (let i = 0; i < N; i++) { hp[i * 3] = home[i * 4]; hp[i * 3 + 1] = home[i * 4 + 1]; hp[i * 3 + 2] = home[i * 4 + 2]; }
 geo.setAttribute('position', new THREE.BufferAttribute(hp, 3));
 geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
-geo.setAttribute('aSide', new THREE.BufferAttribute(side, 1));
 geo.setAttribute('aRef', new THREE.BufferAttribute(ref, 2));
 const flex = { value: 0 };                             // how far the wingtips and hindwings trail behind the beat (0 at rest)
 const flap = { value: .2 };                          // current wing angle, shared by every layer of the butterfly
 const pulse = { value: -9 }, pulseA = { value: 0 };   // Tiffany wave that runs through it when the small one is absorbed
 const FLAP = `
   uniform float uFlap, uFlex;
-  float flapAngle(vec3 p) { return uFlap + uFlex * (.55 * p.x * p.x + .5 * smoothstep(.25, -.55, p.y)); }`;
+  float flapAngle(vec3 p) { return uFlap + uFlex * (.55 * p.x * p.x + .5 * smoothstep(.25, -.55, p.y)); }
+  // Wings bend out of the body in a smooth curve. A hard hinge makes them overlap the body, which shows as a bright band
+  float hinge(float ax) { return ax - .05 * (1. - exp(-ax / .05)); }
+  vec3 fold(vec3 p, float a) { float ax = abs(p.x), h = hinge(ax); return vec3(sign(p.x) * (ax + (cos(a) - 1.) * h), p.y, p.z - h * sin(a)); }
+  float shade(float x, float a) { return 1. - .22 * (1. - cos(a * 1.6)) * smoothstep(0., .3, abs(x)); }`;
 const mat = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   uniforms: { uFlap: flap, uFlex: flex, tOff: { value: null }, tHome: { value: tHome }, uTime: { value: 0 }, uPR: { value: PR },
@@ -224,7 +233,7 @@ const mat = new THREE.ShaderMaterial({
               uTw: { value: 1 }, uFarA: { value: .38 }, uFarR: { value: .42 } },
   vertexShader: `
     uniform sampler2D tOff, tHome, tTrail; uniform float uTime, uPR, uSize, uAlpha, uTw, uFarA, uFarR;
-    attribute vec3 aColor; attribute float aSide; attribute vec2 aRef;
+    attribute vec3 aColor; attribute vec2 aRef;
     varying vec3 vCol; varying float vA;
     ${FLAP}
     const float SPAN = ${SPAN.toFixed(5)};
@@ -232,13 +241,10 @@ const mat = new THREE.ShaderMaterial({
       vec3 off = texture2D(tOff, aRef).xyz;
       vec3 p = position + off;
       float a = flapAngle(position);
-      if (aSide != 0.) {                                  // fold each wing back around the body
-        float ax = p.x * aSide;
-        p = vec3(aSide * ax * cos(a), p.y, p.z - ax * sin(a));
-      }
+      p = fold(p, a);                                     // fold each wing back around the body
       vec4 mv = modelViewMatrix * vec4(p, 1.);
       float disp = smoothstep(.015, .14, length(off));
-      float facing = aSide != 0. ? .78 + .22 * cos(a * 1.6) : 1.;
+      float facing = shade(position.x, a);
       vec3 c = aColor * facing;
       c = mix(c, vec3(1.25), disp);                         // disturbed particles flare white
       // Subtle Tiffany blue (#81D8D0) on lifted dust, a touch stronger the further it drifts
@@ -278,6 +284,7 @@ trailTex.magFilter = trailTex.minFilter = THREE.LinearFilter;
 let trailMax = 0;
 mat.uniforms.tTrail.value = trailTex;
 
+await breathe();
 const imgTex = new THREE.CanvasTexture(art); imgTex.colorSpace = THREE.SRGBColorSpace; imgTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
 const glowCv = document.createElement('canvas'); glowCv.width = glowCv.height = 512;
 const gg = glowCv.getContext('2d'); gg.filter = 'blur(10px)'; gg.drawImage(art, 0, 0, 512, 512);
@@ -292,11 +299,10 @@ function imagePlane(tex, strength, order) {
       void main() {
         vUv = uv;
         vec3 p = position;
-        float ax = abs(p.x), s = ax > .035 ? sign(p.x) : 0.;
-        if (ax > .05) p.z = -0.14 * pow(ax, 1.5);
+        p.z = -.14 * pow(abs(p.x), 1.5);
         float a = flapAngle(position);
-        if (s != 0.) p = vec3(s * ax * cos(a), p.y, p.z - ax * sin(a));
-        vFace = s != 0. ? .78 + .22 * cos(a * 1.6) : 1.;
+        p = fold(p, a);
+        vFace = shade(position.x, a);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
       }`,
     fragmentShader: `
@@ -308,9 +314,9 @@ function imagePlane(tex, strength, order) {
         vec3 c = max(t.rgb - .015, 0.) * keep * uK * vFace;
         if (uPulseA > 0.) {                                    // wave spreading from the square, leaving a blue wash that fades
           float d = distance((vUv - .5) * ${SPAN.toFixed(4)}, vec2(0., .9));
-          float ring = exp(-pow((d - uPulse) / .17, 2.)), wash = smoothstep(0., .5, uPulse - d) * .55;
-          c = mix(c, c * vec3(.42, .95, .9) * 1.15, clamp(ring + wash, 0., 1.) * uPulseA);
-          c += c * vec3(.25, .9, .85) * ring * uPulseA * 1.4;
+          float ring = exp(-pow((d - uPulse) / .17, 2.)), wash = smoothstep(0., .5, uPulse - d) * .36;
+          c = mix(c, c * vec3(.42, .95, .9) * 1.15, clamp(ring * .72 + wash, 0., 1.) * uPulseA);
+          c += c * vec3(.25, .9, .85) * ring * uPulseA * .8;
         }
         gl_FragColor = vec4(c, 1.);
       }`
@@ -389,7 +395,7 @@ const v = new THREE.Vector3();
 const flapJS = t => .2 + .22 * Math.sin(t * 1.25);
 function proj(x, y, z, s, a) {
   if (s) { const ax = x * s, zc = ax > .05 ? -0.14 * Math.pow(ax, 1.5) : 0;   // same curve + fold as the wings
-    v.set(s * ax * Math.cos(a), y, zc - ax * Math.sin(a)); } else v.set(x, y, z);
+    const h = ax - .05 * (1 - Math.exp(-ax / .05)); v.set(s * (ax + (Math.cos(a) - 1) * h), y, zc - h * Math.sin(a)); } else v.set(x, y, z);
   B.localToWorld(v); v.project(camera);
   return [(v.x * .5 + .5) * VW, (-v.y * .5 + .5) * VH];
 }
@@ -791,7 +797,7 @@ function sequence(dt, idle) {                                 // sets the pose a
   seq.T += dt; const T = seq.T, m = seq.mode;
   pose.x = pose.y = pose.z = pose.rx = pose.w = 0; pose.s = 1; flap.value = idle; flex.value = 0;
   if (m === 'home') { if (wantGames()) begin(reduced ? 'games' : 'charge'); }
-  else if (m === 'games') { if (!wantGames()) begin('back'); }
+  else if (m === 'games') { if (!wantGames()) { begin('back'); return sequence(dt, idle); } }      // place it off screen in this same frame, or it flashes in the middle
   else if (m === 'charge') {
     const q = T - (seq.absorbed ? 1.1 : 0);                      // the wave runs through first, then it gathers itself
     if (seq.absorbed) { pulse.value = T * 2.1 - .1; pulseA.value = Math.min(1, T * 8); }

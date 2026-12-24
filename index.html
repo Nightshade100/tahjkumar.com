@@ -87,7 +87,8 @@
     .meta { color: var(--muted); }
 
     .corner { opacity: 0; transform: translateY(6px); animation: in .9s cubic-bezier(.2,.7,.2,1) forwards; }
-    .tl { animation-delay: .1s; } .tr { animation-delay: .2s; }
+    .name { animation: none; opacity: 1; transform: none; }          /* there from the very first moment: nothing to wait for */
+    .tr { animation-delay: .1s; }
     @keyframes in { to { opacity: 1; transform: none; } }
     /* Games: revealed when the small butterfly is led to the square (or by the Games link once it has been found, or #games) */
     .links .secret { display: none; }
@@ -122,7 +123,7 @@
       .corner { animation: none; opacity: 1; transform: none; } #stage { transition: none; } }
     @media (max-width: 520px) { .name { font-size: 14px; } .links { gap: 20px; } }
   </style>
-  <script type="module" src="app.js?v=ffb94438"></script>
+  <script type="module" src="app.js?v=8ec05e19"></script>
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="tone" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="gamma" exponent="2.1"/><feFuncG type="gamma" exponent="2.1"/><feFuncB type="gamma" exponent="2.1"/></feComponentTransfer></filter></svg>
