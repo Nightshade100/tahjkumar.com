@@ -89,10 +89,40 @@
     .corner { opacity: 0; transform: translateY(6px); animation: in .9s cubic-bezier(.2,.7,.2,1) forwards; }
     .tl { animation-delay: .1s; } .tr { animation-delay: .2s; }
     @keyframes in { to { opacity: 1; transform: none; } }
-    @media (prefers-reduced-motion: reduce) { .corner { animation: none; opacity: 1; transform: none; } #stage { transition: none; } }
+    /* Games: revealed when the small butterfly is led to the square (or by the Games link once it has been found, or #games) */
+    .links .secret { display: none; }
+    body.found .secret { display: block; } body.games .secret { display: none; }
+    #games { position: fixed; inset: 0; z-index: 1; display: grid; place-items: center; padding: calc(var(--pad) * 2 + 24px) var(--pad); overflow-y: auto;
+      pointer-events: none; visibility: hidden; transition: visibility 0s .5s; }
+    #games .inner { width: min(620px, 100%); }
+    #games h2 { font-weight: 500; font-size: clamp(30px, 5.4vmin, 56px); letter-spacing: -.03em; line-height: 1; margin-bottom: clamp(24px, 4.5vmin, 48px); }
+    #games h2:focus { outline: none; }
+    #games ol { list-style: none; }
+    #games li { position: relative; }
+    #games li::before, #games ol::after { content: ""; display: block; height: 1px; background: rgba(200, 225, 255, .22); transform: scaleX(0); transform-origin: left; }
+    #games .row { display: grid; grid-template-columns: 3.2em 1fr auto; align-items: baseline; padding: clamp(16px, 2.5vmin, 26px) 0; pointer-events: auto; }
+    #games .no { font: 400 max(11px, 1.3vmin)/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: #81D8D0; }
+    #games .title { font-size: clamp(17px, 2.5vmin, 26px); letter-spacing: -.01em; }
+    #games .status { color: var(--muted); font-size: max(12px, 1.4vmin); }
+    #games a.row .title { transition: transform .35s cubic-bezier(.2,.7,.2,1), color .3s; }
+    #games a.row:hover .title, #games a.row:focus-visible .title { transform: translateX(8px); color: #81D8D0; }
+    #games h2, #games .row, #back { opacity: 0; transform: translateY(14px); filter: blur(8px); transition: opacity .35s, transform .35s, filter .35s; }
+    #back { position: fixed; left: var(--pad); bottom: var(--pad); z-index: 2; visibility: hidden; color: var(--muted); font-size: max(13px, 1.6vmin); }
+    #back:hover, #back:focus-visible { color: var(--fg); }
+
+    body.games #games, body:not(.webgl) #games:target { visibility: visible; transition: none; }
+    body.games #back { visibility: visible; }
+    body.games #games h2, body.games #games .row, body.games #back, body:not(.webgl) #games:target h2, body:not(.webgl) #games:target .row {
+      opacity: 1; transform: none; filter: none; transition: opacity 1.1s ease var(--d, 0s), transform 1.1s cubic-bezier(.2,.7,.2,1) var(--d, 0s), filter 1.1s ease var(--d, 0s), color .3s; }
+    body.games #games li::before, body.games #games ol::after, body:not(.webgl) #games:target li::before, body:not(.webgl) #games:target ol::after {
+      transform: none; transition: transform 1.3s cubic-bezier(.65, 0, .35, 1) var(--d, 0s); }
+    body:has(#games:target):not(.webgl) #still { display: none; }
+
+    @media (prefers-reduced-motion: reduce) { #games *, #back { transition-duration: .2s !important; transition-delay: 0s !important; }
+      .corner { animation: none; opacity: 1; transform: none; } #stage { transition: none; } }
     @media (max-width: 520px) { .name { font-size: 14px; } .links { gap: 20px; } }
   </style>
-  <script type="module" src="app.js?v=9b4b3be9"></script>
+  <script type="module" src="app.js?v=bada73c9"></script>
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="tone" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="gamma" exponent="2.1"/><feFuncG type="gamma" exponent="2.1"/><feFuncB type="gamma" exponent="2.1"/></feComponentTransfer></filter></svg>
@@ -103,9 +133,23 @@
 
   <h1 class="corner tl name">Tahj Kumar</h1>
   <nav class="corner tr links">
+    <a class="secret" href="#games">Games</a>
     <a href="https://x.com/tahjkumar" target="_blank" rel="noopener">X</a>
     <a href="https://www.linkedin.com/in/tahj-kumar-1249a4349/" target="_blank" rel="noopener">LinkedIn</a>
   </nav>
+
+  <!-- Games list. To add one: copy a row, change <div class="row"> to <a class="row" href="/play/your-game/">, and raise --d by .22s each time -->
+  <section id="games" aria-labelledby="games-title">
+    <div class="inner">
+      <h2 id="games-title" tabindex="-1">Games</h2>
+      <ol style="--d: 1s">
+        <li style="--d: .35s"><div class="row"><span class="no">01</span><span class="title">Untitled</span><span class="status">Coming soon</span></div></li>
+        <li style="--d: .57s"><div class="row"><span class="no">02</span><span class="title">Untitled</span><span class="status">Coming soon</span></div></li>
+        <li style="--d: .79s"><div class="row"><span class="no">03</span><span class="title">Untitled</span><span class="status">Coming soon</span></div></li>
+      </ol>
+    </div>
+  </section>
+  <a id="back" href="./" style="--d: 1.3s">Back to the butterfly</a>
 
 </body>
 </html>

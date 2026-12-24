@@ -77,11 +77,11 @@ const velVar = gpu.addVariable('tVel', `
 
     // DUST: airy puff, wispy curls
     {                                        // 1 · DUST: airy puff, wispy curls
-      if (uActive > .5) {
+      if (uActive > 0.) {
         float f = 1. - smoothstep(0., .32, dist);
         if (f > 0.) {
           float n = snoise(h.xyz * 3.2) * .5 + .5;
-          float amt = f * f * (.55 + .9 * n) * (.9 + .2 * h.w);
+          float amt = uActive * f * f * (.55 + .9 * n) * (.9 + .2 * h.w);
           vel.xy += mdir * sp * amt * .22 + dir * sp * amt * .2;
           vec2 perp = vec2(-mdir.y, mdir.x);
           vel.xy += perp * sign(dot(d, perp)) * sp * amt * .1;
@@ -134,19 +134,42 @@ const art = document.createElement('canvas'); art.width = art.height = S;
 const ag = art.getContext('2d', { willReadFrequently: true });
 ag.drawImage(srcImg, 0, 0, S, S);
 const img = ag.getImageData(0, 0, S, S).data;
+// Exact outline of the butterfly, on a small grid: 1 = wing or body, 0 = empty space or glow.
+// Flood-fill the background from a corner; whatever it can't reach is butterfly.
+const MS = 512, wings = (() => {
+  const n = MS, c = document.createElement('canvas'); c.width = c.height = n;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(art, 0, 0, n, n);
+  const p = x.getImageData(0, 0, n, n).data;
+  const grow = (src, r) => {                                        // widen a shape by r pixels
+    const t = new Uint8Array(n * n), o = new Uint8Array(n * n);
+    for (let i = 0; i < n * n; i++) if (src[i]) for (let k = -r; k <= r; k++) t[Math.min(n * n - 1, Math.max(0, i + k))] = 1;
+    for (let i = 0; i < n * n; i++) if (t[i]) for (let k = -r; k <= r; k++) { const j = i + k * n; if (j >= 0 && j < n * n) o[j] = 1; }
+    return o;
+  };
+  const lit = new Uint8Array(n * n); for (let i = 0; i < n * n; i++) lit[i] = p[i * 4] > 140 ? 1 : 0;
+  const wall = grow(lit, 7), out = new Uint8Array(n * n), todo = [0]; out[0] = 1;       // 7px closes the gaps between veins
+  while (todo.length) {
+    const i = todo.pop(), X = i % n;
+    for (const j of [X ? i - 1 : -1, X < n - 1 ? i + 1 : -1, i - n, i + n]) if (j >= 0 && j < n * n && !out[j] && !wall[j]) { out[j] = 1; todo.push(j); }
+  }
+  const back = grow(out, 7);
+  return back.map(v => 1 - v);
+})();
+const onWing = (x, y) => wings[(y >> 2) * MS + (x >> 2)];          // same, for a pixel of the full-size picture
+
 // Brightness lookup (r+g+b → 0..1) so the four million pixels need no maths each
 const LUM = new Float32Array(766), WT = new Float32Array(766);
 for (let q = 0; q < 766; q++) { LUM[q] = Math.max(0, q / 765 - .04) / .96; WT[q] = Math.pow(LUM[q], 1.2); }
 const sum = i => img[i] + img[i + 1] + img[i + 2];
 const home = new Float32Array(N * 4), col = new Float32Array(N * 3), side = new Float32Array(N), ref = new Float32Array(N * 2);
 let W = 0;
-for (let i = 0; i < S * S; i++) W += WT[sum(i * 4)];
+for (let y = 0, i = 0; y < S; y++) for (let x = 0; x < S; x++, i++) if (onWing(x, y)) W += WT[sum(i * 4)];
 const step = Math.sqrt(W / N) * 1.04;   // aim slightly under N so the whole image is covered
 let n = 0;
 for (let y = 0; y < S; y += step) for (let x = 0; x < S; x += step) {
   if (n >= N) break;
   const px = x + Math.random() * step, py = y + Math.random() * step;
-  const i = ((py | 0) * S + (px | 0)) * 4, a = WT[sum(i)];
+  const i = ((py | 0) * S + (px | 0)) * 4, a = onWing(px, py) ? WT[sum(i)] : 0;       // dust comes from the wings and body only, never the glow
   if (Math.random() > a) continue;
   const wx = (px - CX) / U, wy = -(py - CY) / U, ax = Math.abs(wx);
   home[n * 4] = wx; home[n * 4 + 1] = wy;
@@ -188,11 +211,14 @@ geo.setAttribute('position', new THREE.BufferAttribute(hp, 3));
 geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
 geo.setAttribute('aSide', new THREE.BufferAttribute(side, 1));
 geo.setAttribute('aRef', new THREE.BufferAttribute(ref, 2));
+const flap = { value: .2 };                          // current wing angle, shared by every layer of the butterfly
+const pulse = { value: -9 }, pulseA = { value: 0 };   // Tiffany wave that runs through it when the small one is absorbed
 const FLAP = `
-  float flapAngle(float t) { return .2 + .22 * sin(t * 1.25); }`;
+  uniform float uFlap;
+  float flapAngle(float t) { return uFlap; }`;
 const mat = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-  uniforms: { tOff: { value: null }, tHome: { value: tHome }, uTime: { value: 0 }, uPR: { value: PR },
+  uniforms: { uFlap: flap, tOff: { value: null }, tHome: { value: tHome }, uTime: { value: 0 }, uPR: { value: PR },
               uSize: { value: LITE ? 1.6 : 1.25 }, uAlpha: { value: LITE ? .8 : .62 }, uSoft: { value: 0 }, tTrail: { value: null },
               uTw: { value: 1 }, uFarA: { value: .38 }, uFarR: { value: .42 } },
   vertexShader: `
@@ -258,7 +284,7 @@ const glowTex = new THREE.CanvasTexture(glowCv); glowTex.colorSpace = THREE.SRGB
 function imagePlane(tex, strength, order) {
   const m = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
-    uniforms: { tImg: { value: tex }, tTrail: { value: trailTex }, uTime: { value: 0 }, uK: { value: strength } },
+    uniforms: { tImg: { value: tex }, tTrail: { value: trailTex }, uTime: { value: 0 }, uK: { value: strength }, uFlap: flap, uPulse: pulse, uPulseA: pulseA },
     vertexShader: `
       uniform float uTime; varying vec2 vUv; varying float vFace;
       ${FLAP}
@@ -273,12 +299,19 @@ function imagePlane(tex, strength, order) {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
       }`,
     fragmentShader: `
-      uniform sampler2D tImg, tTrail; uniform float uK; varying vec2 vUv; varying float vFace;
+      uniform sampler2D tImg, tTrail; uniform float uK, uPulse, uPulseA; varying vec2 vUv; varying float vFace;
       void main() {
         vec4 t = texture2D(tImg, vUv, -.6);                  // bias toward the sharpest detail level
         float tr = texture2D(tTrail, vUv).r;
         float keep = 1. - smoothstep(.04, .45, tr);
-        gl_FragColor = vec4(max(t.rgb - .015, 0.) * keep * uK * vFace, 1.);
+        vec3 c = max(t.rgb - .015, 0.) * keep * uK * vFace;
+        if (uPulseA > 0.) {                                    // wave spreading from the square, leaving a blue wash that fades
+          float d = distance((vUv - .5) * ${SPAN.toFixed(4)}, vec2(0., .9));
+          float ring = exp(-pow((d - uPulse) / .17, 2.)), wash = smoothstep(0., .5, uPulse - d) * .55;
+          c = mix(c, c * vec3(.42, .95, .9) * 1.15, clamp(ring + wash, 0., 1.) * uPulseA);
+          c += c * vec3(.25, .9, .85) * ring * uPulseA * 1.4;
+        }
+        gl_FragColor = vec4(c, 1.);
       }`
   });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(SPAN, SPAN, 200, 200), m);
@@ -291,7 +324,7 @@ const imgMat = imagePlane(imgTex, .82, -1);
 B.renderOrder = 0;
 
 let lastTU = null;
-function paintTrail(on, x, y, rad = .3) {
+function paintTrail(on, x, y, rad = .3, strength = 1) {
   if (!on && trailMax === 0) { lastTU = null; return; }
   // Fade: the image heals at roughly the pace the particles drift home, and always reaches exactly zero
   const keep = 1 - Math.min(.4, FADE * frameDt), floor = .004 * frameDt;
@@ -304,7 +337,7 @@ function paintTrail(on, x, y, rad = .3) {
       const y0 = Math.max(0, py - r | 0), y1 = Math.min(TW - 1, py + r | 0);
       for (let yy = y0; yy <= y1; yy++) for (let xx = x0; xx <= x1; xx++) {
         const dd = Math.hypot(xx - px, yy - py) / r;
-        if (dd < 1) { const j = yy * TW + xx; trail[j] = Math.min(1, trail[j] + .35 * (1 - dd)); }
+        if (dd < 1) { const j = yy * TW + xx; trail[j] = Math.min(1, trail[j] + .35 * strength * (1 - dd)); }
       }
     }
     lastTU = [u, w];
@@ -359,10 +392,51 @@ function proj(x, y, z, s, a) {
   B.localToWorld(v); v.project(camera);
   return [(v.x * .5 + .5) * VW, (-v.y * .5 + .5) * VH];
 }
+// Where the cursor lands on the wings as they are folded right now (into `local`), and whether it is touching them
+const inv = new THREE.Matrix4(), ro = new THREE.Vector3(), rd = new THREE.Vector3();
+function findOnWings(a) {
+  inv.copy(B.matrixWorld).invert(); ro.copy(ray.ray.origin).applyMatrix4(inv); rd.copy(ray.ray.direction).transformDirection(inv);
+  let ax = 0, z = 0, x = 0, y = 0;
+  for (let i = 0; i < 6; i++) {                                    // settle on the depth of the wing under the cursor
+    const k = (z - ro.z) / rd.z; x = ro.x + rd.x * k; y = ro.y + rd.y * k;
+    ax = Math.abs(x) > .035 ? Math.abs(x) / Math.cos(a) : Math.abs(x);
+    z = (ax > .05 ? -.14 * Math.pow(ax, 1.5) : 0) - (ax > .035 ? ax * Math.sin(a) : 0);
+  }
+  local.set(Math.sign(x) * ax, y, 0);
+  const u = (local.x / SPAN + .5) * MS, w = (.5 - local.y / SPAN) * MS, R = 5;      // R: fades out over about 10 screen pixels
+  let near = R;
+  for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) {
+    const X = Math.round(u) + i, Y = Math.round(w) + j;
+    if (X >= 0 && Y >= 0 && X < MS && Y < MS && wings[Y * MS + X]) near = Math.min(near, Math.hypot(i, j));
+  }
+  return 1 - near / R;
+}
+// The square above the head: lead the small butterfly here. It breathes when one is around and wakes up as it gets close
+const TIFF = '129,216,208';
+let boxK = 1, lure = 0;                                // boxK: overlay visibility; lure: 0 → 1 as the small butterfly nears the square
+const square = () => proj(0, .9, 0, 0, flap.value);
+function drawSquare(x, y, hs, t) {
+  const hint = fly.here ? .5 + .5 * Math.sin(t * 2.6) : 0, k = Math.max(lure, seq.mode === 'absorb' ? 1 : 0), h = (4 + 3 * k) * hs;
+  if (hint || k) {
+    hx.save();
+    hx.fillStyle = `rgba(${TIFF},${.1 + .16 * hint + .6 * k})`; hx.fillRect(x - h, y - h, 2 * h, 2 * h);
+    hx.strokeStyle = `rgba(${TIFF},${.5 + .5 * k})`;
+    if (k > .02) {                                       // corner brackets close in on it
+      const b = (22 - 10 * k) * hs, l = 4 * hs; hx.globalAlpha *= k; hx.beginPath();
+      for (const i of [-1, 1]) for (const j of [-1, 1]) { hx.moveTo(x + i * b, y + j * (b - l)); hx.lineTo(x + i * b, y + j * b); hx.lineTo(x + i * (b - l), y + j * b); }
+      hx.stroke(); hx.globalAlpha /= k;
+    }
+    hx.strokeRect(x - h, y - h, 2 * h, 2 * h); hx.restore();
+  } else hx.strokeRect(x - h, y - h, 2 * h, 2 * h);
+  if (seq.mode === 'charge' && seq.absorbed && seq.T < .7) {              // ring as it goes in
+    const q = seq.T / .7; hx.save(); hx.globalAlpha *= (1 - q) * (1 - q); hx.strokeStyle = `rgba(${TIFF},1)`;
+    hx.beginPath(); hx.arc(x, y, (6 + 70 * (1 - (1 - q) ** 3)) * hs, 0, 6.2832); hx.stroke(); hx.restore();
+  }
+}
 function drawHud(t, a, alpha) {
   hx.clearRect(0, 0, VW, VH);
   if (alpha <= 0) return;
-  hx.globalAlpha = alpha;
+  hx.globalAlpha = alpha * boxK;
   hx.lineWidth = 1; hx.strokeStyle = 'rgba(200,225,255,.38)'; hx.fillStyle = 'rgba(210,230,255,.75)';
   const hs = Math.max(1, Math.min(VW, VH) / 800);          // overlay scales with the screen like the butterfly
   hx.font = `${10 * hs}px ui-monospace, SFMono-Regular, Menlo, monospace`;
@@ -386,7 +460,8 @@ function drawHud(t, a, alpha) {
   const top = proj(0, .9, 0, 0, a), base = proj(0, -.55, 0, 0, a);
   hx.beginPath(); hx.moveTo(top[0], 0); hx.lineTo(top[0], top[1]); hx.stroke();
   hx.beginPath(); hx.moveTo(base[0], base[1]); hx.lineTo(base[0], VH); hx.setLineDash([2, 4]); hx.stroke(); hx.setLineDash([]);
-  hx.strokeRect(top[0] - 4 * hs, top[1] - 4 * hs, 8 * hs, 8 * hs);
+  drawSquare(top[0], top[1], hs, t);
+  hx.globalAlpha = alpha;
   // Cursor crosshair with coordinates
   if (active) {
     hx.strokeStyle = 'rgba(200,225,255,.6)';
@@ -408,26 +483,11 @@ const makeFly = () => {
       return s != 0. ? vec3(s * ax * cos(a), p.y, p.z - ax * sin(a)) : p;
     }`;
   const F = new THREE.Group(); F.visible = false; F.rotation.order = 'ZXY';
-  // Exact outline of the wings, so it hovers cleanly in front of the big butterfly with a faint shadow and no dark edge.
-  // Flood-fill the background from a corner; whatever it can't reach is butterfly.
+  // The exact wing outline, plus a blurred copy as a soft shadow, so it hovers cleanly in front of the big butterfly
   const shapeTex = (() => {
-    const n = 512, c = document.createElement('canvas'); c.width = c.height = n;
-    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(art, 0, 0, n, n);
-    const d = x.getImageData(0, 0, n, n), p = d.data;
-    const grow = (src, r) => {                                        // widen a shape by r pixels
-      const t = new Uint8Array(n * n), o = new Uint8Array(n * n);
-      for (let i = 0; i < n * n; i++) if (src[i]) for (let k = -r; k <= r; k++) t[Math.min(n * n - 1, Math.max(0, i + k))] = 1;
-      for (let i = 0; i < n * n; i++) if (t[i]) for (let k = -r; k <= r; k++) { const j = i + k * n; if (j >= 0 && j < n * n) o[j] = 1; }
-      return o;
-    };
-    const lit = new Uint8Array(n * n); for (let i = 0; i < n * n; i++) lit[i] = p[i * 4] > 140 ? 1 : 0;
-    const wall = grow(lit, 7), out = new Uint8Array(n * n), todo = [0]; out[0] = 1;       // 7px closes the gaps between veins
-    while (todo.length) {
-      const i = todo.pop(), X = i % n;
-      for (const j of [X ? i - 1 : -1, X < n - 1 ? i + 1 : -1, i - n, i + n]) if (j >= 0 && j < n * n && !out[j] && !wall[j]) { out[j] = 1; todo.push(j); }
-    }
-    const back = grow(out, 7);
-    for (let i = 0; i < n * n; i++) { p[i * 4] = p[i * 4 + 1] = p[i * 4 + 2] = back[i] ? 0 : 255; p[i * 4 + 3] = 255; }
+    const n = MS, c = document.createElement('canvas'); c.width = c.height = n;
+    const x = c.getContext('2d', { willReadFrequently: true }), d = x.createImageData(n, n), p = d.data;
+    for (let i = 0; i < n * n; i++) { p[i * 4] = p[i * 4 + 1] = p[i * 4 + 2] = wings[i] ? 255 : 0; p[i * 4 + 3] = 255; }
     x.putImageData(d, 0, 0);
     const c2 = document.createElement('canvas'); c2.width = c2.height = n;
     const y = c2.getContext('2d', { willReadFrequently: true });
@@ -440,14 +500,14 @@ const makeFly = () => {
   const bodyMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-    uniforms: { tImg: { value: imgTex }, tShape: { value: shapeTex }, uA: { value: 0 }, uFade: { value: 1 } },
+    uniforms: { tImg: { value: imgTex }, tShape: { value: shapeTex }, uA: { value: 0 }, uFade: { value: 1 }, uTint: { value: 0 } },
     vertexShader: `uniform float uA; varying vec2 vUv; ${WING}
       void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(wing(position, uA), 1.); }`,
-    fragmentShader: `uniform sampler2D tImg, tShape; uniform float uFade; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tImg, tShape; uniform float uFade, uTint; varying vec2 vUv;
       void main() {
         vec3 c = pow(texture2D(tImg, vUv, -.5).rgb, vec3(.62));   // lifted so the veins survive at small size
         vec2 s = texture2D(tShape, vUv).rg;                           // r = exact wing shape, g = soft shadow around it
-        gl_FragColor = vec4(max(c - .03, 0.) * s.r, max(s.r * .96, s.g * .62)) * uFade;
+        gl_FragColor = vec4(max(c - .03, 0.) * s.r * mix(vec3(1.), vec3(.5, 1.05, 1.), uTint), max(s.r * .96, s.g * .62)) * uFade;
       }`
   });
   const body = new THREE.Mesh(new THREE.PlaneGeometry(SPAN, SPAN, 40, 1), bodyMat);
@@ -463,8 +523,8 @@ const makeFly = () => {
   const dustMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
     uniforms: { uA: { value: 0 }, uT: { value: 0 }, uHit: { value: new THREE.Vector3() }, uVel: { value: new THREE.Vector3() },
-                uSize: { value: (LITE ? 1.6 : 1.35) * PR } },
-    vertexShader: `uniform float uA, uT, uSize; uniform vec3 uHit, uVel; attribute vec4 aRnd; varying vec3 vCol; varying float vA; ${WING}
+                uSize: { value: (LITE ? 1.6 : 1.35) * PR }, uSpread: { value: 1 }, uSwirl: { value: 1 }, uLife: { value: 1 } },
+    vertexShader: `uniform float uA, uT, uSize, uSpread, uSwirl, uLife; uniform vec3 uHit, uVel; attribute vec4 aRnd; varying vec3 vCol; varying float vA; ${WING}
       vec3 swirl(vec3 p) {                                            // smooth drifting flow, so the dust streams rather than sprays
         return vec3(sin(p.y * 2.1 + p.z) + cos(p.z * 1.7 - p.y * 3.3), sin(p.z * 1.9 + p.x * 2.6) + cos(p.x * 1.6 - p.z), sin(p.x * 2.3 + p.y) + cos(p.y * 1.8 - p.x)) * .5;
       }
@@ -472,9 +532,9 @@ const makeFly = () => {
         vec3 p = wing(position, uA);
         float seed = aRnd.w, e = 1. - exp(-uT * 2.6);
         vec3 away = p - uHit; away /= max(length(away), .15);
-        vec3 off = (away * .7 + aRnd.xyz * .75) * (1.4 + 6.6 * pow(seed, 1.6)) * e + uVel * e * .6;
-        off += swirl(p * 1.3 + off * .9 + uT * .35) * (1.1 * uT / (1. + .35 * uT)) * (.4 + .6 * seed);
-        float life = 1.3 + 2.1 * fract(seed * 7.31), k = clamp(uT / life, 0., 1.), d = length(off);
+        vec3 off = (away * .7 + aRnd.xyz * .75) * (1.4 + 6.6 * pow(seed, 1.6)) * uSpread * e + uVel * e * .6;
+        off += swirl(p * 1.3 + off * .9 + uT * .35) * uSwirl * (1.1 * uT / (1. + .35 * uT)) * (.4 + .6 * seed);
+        float life = (1.3 + 2.1 * fract(seed * 7.31)) * uLife, k = clamp(uT / life, 0., 1.), d = length(off);
         vec3 c = mix(vec3(1.25), vec3(.506, .847, .816) * .98, smoothstep(.1, 1.3, d) * .92);   // same white → Tiffany dust
         float tw = mix(1., .55 + .45 * sin(uT * (4. + 5. * seed) + seed * 60.), smoothstep(.1, .5, d));
         vCol = c; vA = .9 * sqrt(1. - k) * (1. - k * k) * tw;
@@ -486,6 +546,16 @@ const makeFly = () => {
   });
   const dust = new THREE.Points(bg, dustMat);
   dust.frustumCulled = false; dust.renderOrder = 6; dust.visible = false; F.add(dust);
+
+  // What the big butterfly leaves behind when it takes off: its own shape in dust, which drifts apart
+  const GN = LITE ? 16000 : 46000, gg2 = new THREE.BufferGeometry(), gr = new Float32Array(GN * 4);
+  for (let i = 0; i < GN * 4; i++) gr[i] = rnd[(i + ((i / 44000) | 0) * 4) % rnd.length];
+  for (let i = 0; i < GN; i++) gr[i * 4 + 3] = Math.random();
+  gg2.setAttribute('position', new THREE.BufferAttribute(hp.slice(0, GN * 3), 3)); gg2.setAttribute('aRnd', new THREE.BufferAttribute(gr, 4));
+  const ghostMat = dustMat.clone(); Object.assign(ghostMat.uniforms.uSpread, { value: .085 });
+  ghostMat.uniforms.uSwirl.value = .5; ghostMat.uniforms.uLife.value = 1.15; ghostMat.uniforms.uVel.value.set(.35, .75, 0);
+  const ghost = new THREE.Points(gg2, ghostMat);
+  ghost.frustumCulled = false; ghost.renderOrder = 3; ghost.visible = false; ghost.matrixAutoUpdate = false;
 
   // Faint wake: a few white and Tiffany specks shed from the wings, drifting and fading behind it
   const WN = 420, wPos = new Float32Array(WN * 3), wVel = new Float32Array(WN * 3), wInfo = new Float32Array(WN * 2).fill(-99);
@@ -524,6 +594,16 @@ const makeFly = () => {
     for (const b of wAttr) b.needsUpdate = true;
   }
 
+  function puff(n, x0, y0, x1, y1, w, spread) {                      // a stream of specks from one screen point to another
+    for (let k = 0; k < n; k++) {
+      const i = wi++ % WN, g = R(.55, 1.15), a = R(0, 6.2832), q = Math.sqrt(Math.random()) * spread;
+      wPos.set([(x0 + R(-4, 4) - VW / 2) * w, (VH / 2 - y0 + R(-4, 4)) * w, 0], i * 3);
+      wVel.set([((x1 - x0) * g + Math.cos(a) * q) * w, (-(y1 - y0) * g + Math.sin(a) * q) * w, 0], i * 3);
+      wInfo.set([now + Math.random() * .25, Math.random()], i * 2);
+    }
+    for (const b of wAttr) b.needsUpdate = true;
+  }
+
   const R = (a, b) => a + Math.random() * (b - a), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
   const FIRST = FLY_TEST ? 3 : 15, GAP = FLY_TEST ? 3 : 180, STAY = 15;   // seconds: first visit, gap after it is popped or leaves, time on screen
   const NEAR = 3, FAR = 4.5;                                      // notices the cursor within 3 x reach, lets go past 4.5 x reach
@@ -539,7 +619,7 @@ const makeFly = () => {
     x = e === 0 ? -size : e === 1 ? VW + size : k * VW; y = e === 2 ? -size : e === 3 ? VH + size : k * VH;
     dir = Math.atan2(VH * R(.3, .7) - y, VW * R(.3, .7) - x); turn = 0; T = 0; life = STAY; near = false;
     speed = Math.min(190, Math.max(70, VW * .1)); phase = R(0, 6); wob = R(0, 6);
-    state = 'fly'; body.visible = F.visible = true; dust.visible = false; bodyMat.uniforms.uFade.value = 1;
+    state = 'fly'; body.visible = F.visible = true; dust.visible = false; bodyMat.uniforms.uFade.value = 1; bodyMat.uniforms.uTint.value = 0;
   }
   function pickGoal() {                                            // next spot to swoop to, relative to the cursor
     const from = Math.atan2(y - my, x - mx), through = Math.random() < .4;
@@ -551,6 +631,7 @@ const makeFly = () => {
     const d = Math.hypot(mx - x, my - y), was = near;
     near = d < reach * (near ? FAR : NEAR);
     if (near && !was) pickGoal();
+    if (seq.mode !== 'home') { near = false; life = Math.min(life, 0); }          // the big one is leaving: so does this one
     if (!near) life -= dt;                                         // the countdown is paused while the cursor keeps it company
     const base = Math.min(190, Math.max(70, VW * .1));
     let want, agility, pace;
@@ -591,21 +672,54 @@ const makeFly = () => {
     dust.visible = true; state = 'burst'; T = 0; cvs.style.cursor = '';
   });
   // Compile its shaders quietly first, so its arrival never causes a hitch
-  const ready = Promise.all([F, wake].map(o => renderer.compileAsync(o, camera, scene))).then(() => scene.add(F, wake));
-  return { ready, update(real) {
+  let r0 = 0, a0 = 0, spin = 1;
+  const ready = Promise.all([F, wake, ghost].map(o => renderer.compileAsync(o, camera, scene))).then(() => scene.add(F, wake, ghost));
+  return { ready, get here() { return state === 'fly' && T > .5; },
+  takeOff(a) {                                                       // big butterfly leaps: leave its open-winged shape behind in dust
+    ghost.matrix.copy(B.matrixWorld); ghost.matrixWorldNeedsUpdate = true;
+    ghostMat.uniforms.uA.value = a; ghostMat.uniforms.uT.value = 0; ghostMat.uniforms.uHit.value.set(0, -.5, 0); ghost.visible = true;
+  },
+  update(real) {
     const dt = Math.min(real, .05);
+    if (ghost.visible && (ghostMat.uniforms.uT.value += dt) > 4) ghost.visible = false;
     now += dt; wakeMat.uniforms.uNow.value = now;                     // keeps fading after the butterfly is gone
-    if (state === 'wait') { if ((wait -= real) <= 0) launch(); return; }
+    if (state === 'wait') { lure *= .9; if (seq.mode === 'home' && (wait -= real) <= 0) launch(); return; }
     T += dt;
     if (state === 'burst') {
+      lure *= .85;
       dustMat.uniforms.uT.value = T;
       bodyMat.uniforms.uFade.value = Math.max(0, 1 - T / .14); body.visible = T < .14;
       if (T > 3.5) rest(3.5 * (FLY_TEST ? 0 : 1));
       return;
     }
     measure();
+    const w = 2 * Math.tan(THREE.MathUtils.degToRad(15)) * camera.position.z / VH, [qx, qy] = square();
+    if (state === 'absorb') {                                          // spirals into the square, shrinking and turning blue
+      const k = Math.min(1, T / 1.15), ox = px, oy = py, rad = r0 * (1 - k) + reach * .55 * Math.sin(Math.PI * Math.pow(k, .8)) * (1 - k * .5);
+      const a = a0 + spin * (2.2 * k + 9 * k * k * k);
+      x = px = qx + Math.cos(a) * rad; y = py = qy + Math.sin(a) * rad;
+      if (T > dt) dir += wrap(Math.atan2(py - oy, px - ox) - dir) * Math.min(1, dt * 16);
+      phase += dt * (14 + 22 * k); speed = Math.min(420, Math.hypot(px - ox, py - oy) / dt) * 1.6; shed(dt, w);
+      const shrink = 1 - .9 * k * k * k;
+      F.scale.setScalar(size * w / 2.2 * shrink); F.position.set((px - VW / 2) * w, (VH / 2 - py) * w, 0);
+      F.rotation.set(.35, 0, -dir - Math.PI / 2);
+      bodyMat.uniforms.uA.value = .42 + .62 * Math.sin(phase); bodyMat.uniforms.uTint.value = Math.min(1, k * 1.6);
+      bodyMat.uniforms.uFade.value = Math.min(1, (1 - k) * 8);
+      if (k >= 1) {
+        const [bx, by] = proj(0, .3, 0, 0, flap.value);
+        puff(150, qx, qy, bx, by, w, size * .9); puff(50, qx, qy, qx, qy, w, size * 1.6);
+        rest(0); begin('charge', true);
+      }
+      return;
+    }
     if (steer(dt)) { rest(0); return; }
-    const w = 2 * Math.tan(THREE.MathUtils.degToRad(15)) * camera.position.z / VH;
+    const qd = Math.hypot(x - qx, y - qy), led = near && Math.hypot(mx - qx, my - qy) < reach * 2.2;      // only counts if you bring it here
+    lure += ((led ? Math.max(0, Math.min(1, 1.5 - qd / (reach * 1.8))) : 0) - lure) * Math.min(1, dt * 8);
+    if (led && qd < reach * .75 && T > 1 && seq.mode === 'home') {
+      state = 'absorb'; T = 0; r0 = qd; a0 = Math.atan2(y - qy, x - qx); cvs.style.cursor = '';
+      spin = Math.cos(a0) * Math.sin(dir) - Math.sin(a0) * Math.cos(dir) > 0 ? 1 : -1;      // keep circling the way it was already going
+      begin('absorb'); return;
+    }
     phase += dt * (9 + 3.5 * Math.sin(T * .8 + wob) + (near ? 2.5 : 0));                  // flurries of wingbeats, busier near the cursor
     px = x; py = y - Math.sin(phase - .8) * size * .06;                                 // each beat lifts the body
     shed(dt, w);
@@ -616,14 +730,77 @@ const makeFly = () => {
     cvs.style.cursor = over(mx, my) ? 'pointer' : '';
   } };
 };
-let fly = { update() {} };                            // built once the page is up and idle, well before the first visit
+let fly = { update() {}, takeOff() {} };                            // built once the page is up and idle, well before the first visit
+
+// ---------- 5c. The way in to the games: absorb → pulse → take off → list ----------
+// home → absorb → charge → away → games → back → home. The address gets #games, so the list can be linked to and Back works.
+const seq = { mode: 'home', T: 0, absorbed: false, phase: 0 };
+const pose = { x: 0, y: 0, z: 0, rz: 0, ry: 0, rx: 0, s: 1 };
+const AWAY = 2.3, BACK = 2.2, smooth = (a, b, q) => { q = Math.min(1, Math.max(0, (q - a) / (b - a))); return q * q * (3 - 2 * q); };
+const wantGames = () => location.hash === '#games';
+const remember = () => { document.body.classList.add('found'); try { localStorage.setItem('games', '1'); } catch {} };
+try { if (localStorage.getItem('games')) document.body.classList.add('found'); } catch {}
+if (reduced) document.body.classList.add('found');           // no small butterfly to lead, so show the plain link
+const showList = on => document.body.classList.toggle('games', on);
+function begin(mode, absorbed = false) {
+  seq.mode = mode; seq.T = 0; seq.absorbed = absorbed;
+  if (mode === 'away') { fly.takeOff(.12); remember(); if (!wantGames()) history.pushState(null, '', '#games'); }
+  if (mode === 'back') showList(false);
+  if (mode === 'games') { B.visible = false; showList(true); pulseA.value = 0; } else B.visible = true;
+}
+document.getElementById('back').addEventListener('click', e => { e.preventDefault(); history.pushState(null, '', location.pathname + location.search); });
+function fromTo(P, q) {                                       // point and direction on a 3D curve
+  const m = 1 - q, at = [], d = [];
+  for (let i = 0; i < 3; i++) {
+    at[i] = m * m * m * P[0][i] + 3 * m * m * q * P[1][i] + 3 * m * q * q * P[2][i] + q * q * q * P[3][i];
+    d[i] = 3 * m * m * (P[1][i] - P[0][i]) + 6 * m * q * (P[2][i] - P[1][i]) + 3 * q * q * (P[3][i] - P[2][i]);
+  }
+  return [at, d];
+}
+function sequence(dt, idle) {                                 // sets the pose and wing angle for this frame
+  seq.T += dt; const T = seq.T, m = seq.mode;
+  const half = z => Math.tan(THREE.MathUtils.degToRad(15)) * (camera.position.z - z), FARZ = -7, hh = half(FARZ), hw = hh * camera.aspect;
+  Object.assign(pose, { x: 0, y: 0, z: 0, rz: 0, ry: 0, rx: 0, s: 1 }); flap.value = idle;
+  if (m === 'home') { if (wantGames()) begin(reduced ? 'games' : 'charge'); }
+  else if (m === 'games') { if (!wantGames()) begin(reduced ? 'back' : 'back'); }
+  else if (m === 'charge') {
+    const lead = seq.absorbed ? 1.15 : 0, q = T - lead;           // the wave runs through first, then it gathers itself
+    if (seq.absorbed) { pulse.value = T * 2.1 - .1; pulseA.value = Math.min(1, T * 8); }
+    const kick = seq.absorbed ? Math.exp(-T * 5) * Math.sin(T * 16) : 0;             // a small jolt as it goes in
+    const c = smooth(0, .42, q);
+    flap.value = idle + kick * .22 + (1.12 - idle) * c + (q > .3 ? Math.sin(T * 60) * .025 : 0);
+    pose.y = -.1 * c + kick * .03; pose.rx = .16 * c; pose.s = 1 - .04 * c;
+    if (q > .56) { begin('away'); seq.phase = Math.PI / 2; }
+  } else if (m === 'away') {
+    const k = Math.min(1, T / AWAY), q = k * (.82 + .18 * k), P = [[0, -.1, 0], [-.3 * hw * .5, .9, 1.1], [hw * .15, .1, -4], [hw * .8, hh + 1.5, FARZ]];
+    const [p, d] = fromTo(P, q); seq.phase += dt * (25 - 5 * k);
+    const beat = Math.sin(seq.phase), on = Math.min(1, T * 6);
+    flap.value = .38 + .78 * beat;
+    pose.x = p[0] + Math.sin(T * 7.3) * .1 * on; pose.y = p[1] + (-Math.sin(seq.phase - .9) * .13 + Math.sin(T * 5.1) * .1) * on; pose.z = p[2];
+    pose.rz = Math.max(-1, Math.min(1, -Math.atan2(d[0], Math.abs(d[1]) + 1.2))) * on * .9 + Math.sin(T * 6.1) * .12 * on;
+    pose.ry = Math.sin(T * 4.3 + .4) * .32 * on; pose.rx = .16 - .4 * smooth(0, .5, T); pose.s = .96 + .04 * on;
+    pulseA.value = Math.max(0, 1 - T / 1.4) * (seq.absorbed ? 1 : pulseA.value); pulse.value += dt * 2;
+    if (T > .85) showList(true);
+    if (k >= 1) begin('games');
+  } else if (m === 'back') {
+    if (reduced) { begin('home'); return; }
+    const k = Math.min(1, T / BACK), q = 1 - (1 - k) * (1 - k), P = [[-hw * .75, -hh - 1.5, FARZ], [-hw * .1, -hh * .2, -3.5], [.25, .35, .3], [0, 0, 0]];
+    const [p, d] = fromTo(P, q), w = smooth(.55, 1, k), on = 1 - w; seq.phase += dt * (22 - 14 * k);
+    flap.value = (.38 + .7 * Math.sin(seq.phase)) * on + idle * w;
+    pose.x = p[0] + Math.sin(T * 6.3) * .08 * on; pose.y = p[1] - Math.sin(seq.phase - .9) * .12 * on; pose.z = p[2];
+    pose.rz = Math.max(-1, Math.min(1, -Math.atan2(d[0], Math.abs(d[1]) + .8))) * on; pose.ry = Math.sin(T * 4.1) * .25 * on;
+    if (k >= 1) begin('home');
+  }
+}
+if (wantGames()) begin('games');
 
 // ---------- 6. Loop ----------
 const clock = new THREE.Clock();
-let started = false, frames = 0, thinned = false, lastT = 0, frameDt = 1;
+let lastFly = 0, started = false, frames = 0, thinned = false, lastT = 0, frameDt = 1;
 function frame() {
   const t = clock.getElapsedTime(), tt = reduced ? 0 : t;
-  fly.update(t - lastT);
+  const dtReal = Math.min(t - lastT, .05);
+  sequence(dtReal, flapJS(tt));
   frameDt = Math.min(2, Math.max(.25, (t - lastT) * 60)); lastT = t;   // 1 = one 60fps frame
   vu.uDt.value = offVar.material.uniforms.uDt.value = frameDt;
   tiltX += ((active ? ndc.x : 0) - tiltX) * .03;
@@ -631,15 +808,20 @@ function frame() {
   B.rotation.y = reduced ? 0 : Math.sin(t * .21) * .12 + tiltX * .18;
   B.rotation.x = reduced ? .25 : .28 + Math.sin(t * .17) * .04 - tiltY * .1;
   B.position.y = reduced ? 0 : Math.sin(t * .6) * .03;
+  B.position.x = pose.x; B.position.y += pose.y; B.position.z = pose.z; B.scale.setScalar(pose.s);
+  B.rotation.z = pose.rz; B.rotation.y += pose.ry; B.rotation.x += pose.rx;
   B.updateMatrixWorld();
+  const settled = seq.mode === 'home' || seq.mode === 'absorb';           // the cursor only stirs it while it is at rest
+  boxK += ((settled || seq.mode === 'charge' ? 1 : 0) - boxK) * Math.min(1, dtReal * (settled ? 2.5 : 9)); if (boxK < .01) boxK = 0;
+  fly.update(t - lastFly); lastFly = t;
 
-  let on = 0;
+  let on = 0, touch = 0;                              // touch: 1 on the butterfly, fading to 0 just outside it
   if (active) {
-    zAxis.set(0, 0, 1).applyQuaternion(B.quaternion);
-    plane.setFromNormalAndCoplanarPoint(zAxis, B.position);
+    if (settled) { zAxis.set(0, 0, 1).applyQuaternion(B.quaternion); plane.setFromNormalAndCoplanarPoint(zAxis, B.position); }
+    else plane.set(zAxis.set(0, 0, 1), 0);
     ray.setFromCamera(ndc, camera);
     if (ray.ray.intersectPlane(plane, hit)) {
-      local.copy(hit); B.worldToLocal(local);
+      if (settled) touch = findOnWings(flap.value); else local.copy(hit);
       if (hasPrev) { mvx = mvx * .5 + (local.x - prev.x) * .5; mvy = mvy * .5 + (local.y - prev.y) * .5; }
       prev.copy(local); hasPrev = true; on = 1;
       vu.uMouse.value.copy(local);
@@ -649,15 +831,15 @@ function frame() {
   const pointerMoving = performance.now() - lastPointerMove < 90;
   if (!on || !pointerMoving) { mvx *= .5; mvy *= .5; }
   vu.uMouseVel.value.set(mvx, mvy, 0);
-  vu.uActive.value = on; vu.uTime.value = t;
-  gpu.compute();
+  vu.uActive.value = touch; vu.uTime.value = t;
+  if (B.visible) gpu.compute();                          // nothing to simulate while it is away
   mat.uniforms.tOff.value = gpu.getCurrentRenderTarget(offVar).texture;
   mat.uniforms.uTime.value = imgMat.uniforms.uTime.value = glowMat.uniforms.uTime.value = tt;
   const moving = pointerMoving && Math.hypot(mvx, mvy) > .0015;
-  paintTrail(on && moving, local.x, local.y, .3);
+  paintTrail(touch > 0 && moving, local.x, local.y, .3, touch);
   renderer.setRenderTarget(null);
   renderer.render(scene, camera);
-  drawHud(tt, flapJS(tt), reduced ? 1 : Math.min(1, Math.max(0, (t - 2.5) / 1.5)));
+  drawHud(tt, flap.value, reduced ? 1 : Math.min(1, Math.max(0, (t - 2.5) / 1.5)));
 
   if (!reduced && t < 2.2) frames++;
   else if (!thinned && frames > 0) {
@@ -674,7 +856,7 @@ function frame() {
 
 await Promise.all([simReady, renderer.compileAsync(scene, camera)]);
 // Fast load: drifting dust gathers into the butterfly. Slow load: the still picture is already showing, so carry on from it.
-if (!reduced && +getComputedStyle(srcImg).opacity < .05) {
+if (!reduced && !wantGames() && +getComputedStyle(srcImg).opacity < .05) {
   const d = tOff0.image.data;
   for (let i = 0; i < N; i++) {
     const a = Math.random() * 6.283, r = 0.8 + Math.random() * 2.4;
