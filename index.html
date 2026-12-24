@@ -107,7 +107,7 @@
     #games a.row .title { transition: transform .35s cubic-bezier(.2,.7,.2,1), color .3s; }
     #games a.row:hover .title, #games a.row:focus-visible .title { transform: translateX(8px); color: #81D8D0; }
     #games h2, #games .row, #back { opacity: 0; transform: translateY(14px); filter: blur(8px); transition: opacity .35s, transform .35s, filter .35s; }
-    #back { position: fixed; left: var(--pad); bottom: var(--pad); z-index: 2; visibility: hidden; color: var(--muted); font-size: max(13px, 1.6vmin); }
+    #back { position: fixed; left: var(--pad); bottom: var(--pad); z-index: 2; visibility: hidden; color: var(--muted); text-transform: uppercase; letter-spacing: .14em; font-size: max(11px, 1.375vmin); font-weight: 500; }
     #back:hover, #back:focus-visible { color: var(--fg); }
 
     body.games #games, body:not(.webgl) #games:target { visibility: visible; transition: none; }
@@ -122,7 +122,7 @@
       .corner { animation: none; opacity: 1; transform: none; } #stage { transition: none; } }
     @media (max-width: 520px) { .name { font-size: 14px; } .links { gap: 20px; } }
   </style>
-  <script type="module" src="app.js?v=bada73c9"></script>
+  <script type="module" src="app.js?v=72580677"></script>
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="tone" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="gamma" exponent="2.1"/><feFuncG type="gamma" exponent="2.1"/><feFuncB type="gamma" exponent="2.1"/></feComponentTransfer></filter></svg>
@@ -149,7 +149,7 @@
       </ol>
     </div>
   </section>
-  <a id="back" href="./" style="--d: 1.3s">Back to the butterfly</a>
+  <a id="back" href="./" style="--d: 1.3s">Home</a>
 
 </body>
 </html>

@@ -211,14 +211,15 @@ geo.setAttribute('position', new THREE.BufferAttribute(hp, 3));
 geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
 geo.setAttribute('aSide', new THREE.BufferAttribute(side, 1));
 geo.setAttribute('aRef', new THREE.BufferAttribute(ref, 2));
+const flex = { value: 0 };                             // how far the wingtips and hindwings trail behind the beat (0 at rest)
 const flap = { value: .2 };                          // current wing angle, shared by every layer of the butterfly
 const pulse = { value: -9 }, pulseA = { value: 0 };   // Tiffany wave that runs through it when the small one is absorbed
 const FLAP = `
-  uniform float uFlap;
-  float flapAngle(float t) { return uFlap; }`;
+  uniform float uFlap, uFlex;
+  float flapAngle(vec3 p) { return uFlap + uFlex * (.55 * p.x * p.x + .5 * smoothstep(.25, -.55, p.y)); }`;
 const mat = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-  uniforms: { uFlap: flap, tOff: { value: null }, tHome: { value: tHome }, uTime: { value: 0 }, uPR: { value: PR },
+  uniforms: { uFlap: flap, uFlex: flex, tOff: { value: null }, tHome: { value: tHome }, uTime: { value: 0 }, uPR: { value: PR },
               uSize: { value: LITE ? 1.6 : 1.25 }, uAlpha: { value: LITE ? .8 : .62 }, uSoft: { value: 0 }, tTrail: { value: null },
               uTw: { value: 1 }, uFarA: { value: .38 }, uFarR: { value: .42 } },
   vertexShader: `
@@ -230,7 +231,7 @@ const mat = new THREE.ShaderMaterial({
     void main() {
       vec3 off = texture2D(tOff, aRef).xyz;
       vec3 p = position + off;
-      float a = flapAngle(uTime);
+      float a = flapAngle(position);
       if (aSide != 0.) {                                  // fold each wing back around the body
         float ax = p.x * aSide;
         p = vec3(aSide * ax * cos(a), p.y, p.z - ax * sin(a));
@@ -284,7 +285,7 @@ const glowTex = new THREE.CanvasTexture(glowCv); glowTex.colorSpace = THREE.SRGB
 function imagePlane(tex, strength, order) {
   const m = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
-    uniforms: { tImg: { value: tex }, tTrail: { value: trailTex }, uTime: { value: 0 }, uK: { value: strength }, uFlap: flap, uPulse: pulse, uPulseA: pulseA },
+    uniforms: { tImg: { value: tex }, tTrail: { value: trailTex }, uTime: { value: 0 }, uK: { value: strength }, uFlap: flap, uFlex: flex, uPulse: pulse, uPulseA: pulseA },
     vertexShader: `
       uniform float uTime; varying vec2 vUv; varying float vFace;
       ${FLAP}
@@ -293,7 +294,7 @@ function imagePlane(tex, strength, order) {
         vec3 p = position;
         float ax = abs(p.x), s = ax > .035 ? sign(p.x) : 0.;
         if (ax > .05) p.z = -0.14 * pow(ax, 1.5);
-        float a = flapAngle(uTime);
+        float a = flapAngle(position);
         if (s != 0.) p = vec3(s * ax * cos(a), p.y, p.z - ax * sin(a));
         vFace = s != 0. ? .78 + .22 * cos(a * 1.6) : 1.;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
@@ -558,7 +559,7 @@ const makeFly = () => {
   ghost.frustumCulled = false; ghost.renderOrder = 3; ghost.visible = false; ghost.matrixAutoUpdate = false;
 
   // Faint wake: a few white and Tiffany specks shed from the wings, drifting and fading behind it
-  const WN = 420, wPos = new Float32Array(WN * 3), wVel = new Float32Array(WN * 3), wInfo = new Float32Array(WN * 2).fill(-99);
+  const WN = 1100, wPos = new Float32Array(WN * 3), wVel = new Float32Array(WN * 3), wInfo = new Float32Array(WN * 2).fill(-99);
   const wg = new THREE.BufferGeometry();
   const wAttr = [['position', wPos, 3], ['aVel', wVel, 3], ['aInfo', wInfo, 2]].map(([k, a, n]) => {
     const b = new THREE.BufferAttribute(a, n); b.setUsage(THREE.DynamicDrawUsage); wg.setAttribute(k, b); return b; });
@@ -607,12 +608,12 @@ const makeFly = () => {
   const R = (a, b) => a + Math.random() * (b - a), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
   const FIRST = FLY_TEST ? 3 : 15, GAP = FLY_TEST ? 3 : 180, STAY = 15;   // seconds: first visit, gap after it is popped or leaves, time on screen
   const NEAR = 3, FAR = 4.5;                                      // notices the cursor within 3 x reach, lets go past 4.5 x reach
-  let state = 'wait', wait = Math.max(.5, FIRST - performance.now() / 1000), life = 0, near = false, T = 0, phase = 0, wob = 0, size = 50;
+  let state = 'wait', wait = Math.max(.5, FIRST + homeAt - performance.now() / 1000), soon = false, life = 0, near = false, T = 0, phase = 0, wob = 0, size = 50;
   let x = 0, y = 0, dir = 0, turn = 0, speed = 0, px = -999, py = -999, goal = [0, 0], goalT = 0, exit = 0;
   let mx = -9999, my = -9999;                                     // cursor (or finger), far away when there is none
   let reach = 50;                                                 // how far it notices the cursor and how wide it loops (separate from its size)
   const measure = () => { const m = Math.min(VW, VH); size = Math.min(56, Math.max(28, m * .045)); reach = Math.min(84, Math.max(42, m * .068)); };
-  function rest(after) { state = 'wait'; wait = GAP - after; near = false; F.visible = dust.visible = false; cvs.style.cursor = ''; }
+  function rest(after) { state = 'wait'; wait = soon ? FIRST : GAP - after; soon = false; near = false; F.visible = dust.visible = false; cvs.style.cursor = ''; }
   function launch() {                                              // slip in from a random edge, heading roughly inwards
     measure();
     const e = Math.random() * 4 | 0, k = R(.2, .8);
@@ -675,6 +676,15 @@ const makeFly = () => {
   let r0 = 0, a0 = 0, spin = 1;
   const ready = Promise.all([F, wake, ghost].map(o => renderer.compileAsync(o, camera, scene))).then(() => scene.add(F, wake, ghost));
   return { ready, get here() { return state === 'fly' && T > .5; },
+  trail(n) {                                                         // dust shaken off the big butterfly's wings in flight
+    const w = 2 * Math.tan(THREE.MathUtils.degToRad(15)) * camera.position.z / VH;
+    for (let k = 0; k < n; k++) {
+      const i = wi++ % WN, j = (Math.random() * N | 0) * 3, [qx, qy] = proj(hp[j], hp[j + 1], 0, Math.sign(hp[j]), flap.value);
+      wPos.set([(qx - VW / 2) * w, (VH / 2 - qy) * w, 0], i * 3); wVel.set([R(-.12, .12), R(-.22, .06), 0], i * 3); wInfo.set([now, Math.random()], i * 2);
+    }
+    for (const b of wAttr) b.needsUpdate = true;
+  },
+  again() { if (state === 'wait') wait = FIRST; else soon = true; },      // back from the games: a new butterfly after the short wait, not the long one
   takeOff(a) {                                                       // big butterfly leaps: leave its open-winged shape behind in dust
     ghost.matrix.copy(B.matrixWorld); ghost.matrixWorldNeedsUpdate = true;
     ghostMat.uniforms.uA.value = a; ghostMat.uniforms.uT.value = 0; ghostMat.uniforms.uHit.value.set(0, -.5, 0); ghost.visible = true;
@@ -683,7 +693,7 @@ const makeFly = () => {
     const dt = Math.min(real, .05);
     if (ghost.visible && (ghostMat.uniforms.uT.value += dt) > 4) ghost.visible = false;
     now += dt; wakeMat.uniforms.uNow.value = now;                     // keeps fading after the butterfly is gone
-    if (state === 'wait') { lure *= .9; if (seq.mode === 'home' && (wait -= real) <= 0) launch(); return; }
+    if (state === 'wait') { lure *= .9; if ((seq.mode === 'home' || seq.mode === 'back') && (wait -= real) <= 0 && seq.mode === 'home') launch(); return; }
     T += dt;
     if (state === 'burst') {
       lure *= .85;
@@ -730,13 +740,17 @@ const makeFly = () => {
     cvs.style.cursor = over(mx, my) ? 'pointer' : '';
   } };
 };
-let fly = { update() {}, takeOff() {} };                            // built once the page is up and idle, well before the first visit
+let fly = { update() {}, takeOff() {}, again() {}, trail() {} };                            // built once the page is up and idle, well before the first visit
 
 // ---------- 5c. The way in to the games: absorb → pulse → take off → list ----------
 // home → absorb → charge → away → games → back → home. The address gets #games, so the list can be linked to and Back works.
+let homeAt = 0;                                       // when the visitor last came home (0 = page load)
 const seq = { mode: 'home', T: 0, absorbed: false, phase: 0 };
-const pose = { x: 0, y: 0, z: 0, rz: 0, ry: 0, rx: 0, s: 1 };
-const AWAY = 2.3, BACK = 2.2, smooth = (a, b, q) => { q = Math.min(1, Math.max(0, (q - a) / (b - a))); return q * q * (3 - 2 * q); };
+const pose = { x: 0, y: 0, z: 0, rx: 0, s: 1, q: new THREE.Quaternion(), w: 0 };       // w: how much the flight direction overrides the resting pose
+const AWAY = 2.9, BACK = 2.7, smooth = (a, b, q) => { q = Math.min(1, Math.max(0, (q - a) / (b - a))); return q * q * (3 - 2 * q); };
+// Flight paths: across (-1..1 of the screen), up (-1..1), depth. Leaps at you, swings left, sweeps across into the distance, climbs out
+const OUT = [[0, -.04, 0], [-.08, .12, 1], [-.32, .2, -1], [-.2, .16, -4], [.18, .06, -7], [.52, .36, -10], [.7, 1.3, -13]];
+const IN = [[-.75, -1.3, -11], [-.6, -.5, -8.5], [-.1, -.3, -5], [.2, .02, -1.8], [.06, .1, .4], [0, 0, 0]];
 const wantGames = () => location.hash === '#games';
 const remember = () => { document.body.classList.add('found'); try { localStorage.setItem('games', '1'); } catch {} };
 try { if (localStorage.getItem('games')) document.body.classList.add('found'); } catch {}
@@ -745,51 +759,62 @@ const showList = on => document.body.classList.toggle('games', on);
 function begin(mode, absorbed = false) {
   seq.mode = mode; seq.T = 0; seq.absorbed = absorbed;
   if (mode === 'away') { fly.takeOff(.12); remember(); if (!wantGames()) history.pushState(null, '', '#games'); }
-  if (mode === 'back') showList(false);
+  if (mode === 'back') { showList(false); homeAt = performance.now() / 1000; fly.again(); }
   if (mode === 'games') { B.visible = false; showList(true); pulseA.value = 0; } else B.visible = true;
 }
 document.getElementById('back').addEventListener('click', e => { e.preventDefault(); history.pushState(null, '', location.pathname + location.search); });
-function fromTo(P, q) {                                       // point and direction on a 3D curve
-  const m = 1 - q, at = [], d = [];
-  for (let i = 0; i < 3; i++) {
-    at[i] = m * m * m * P[0][i] + 3 * m * m * q * P[1][i] + 3 * m * q * q * P[2][i] + q * q * q * P[3][i];
-    d[i] = 3 * m * m * (P[1][i] - P[0][i]) + 6 * m * q * (P[2][i] - P[1][i]) + 3 * q * q * (P[3][i] - P[2][i]);
-  }
-  return [at, d];
+const mBasis = new THREE.Matrix4(), fwd = new THREE.Vector3(), nrm = new THREE.Vector3(), rgt = new THREE.Vector3(), qAim = new THREE.Quaternion(), qTurn = new THREE.Quaternion();
+function along(P, u) {                                        // smooth curve through the points
+  const n = P.length - 1, f = Math.min(n - 1e-4, Math.max(0, u * n)), i = f | 0, t = f - i, g = k => P[Math.min(n, Math.max(0, k))];
+  const a = g(i - 1), b = g(i), c = g(i + 1), d = g(i + 2);
+  return [0, 1, 2].map(k => .5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t * t * t));
+}
+// One moment of flight: place it on the path, point it where it is going, bank into the turn, and let each downstroke lift it
+function flyAlong(P, dt, time, amp) {
+  const beat = Math.sin(seq.phase), half = Math.tan(THREE.MathUtils.degToRad(15)), asp = camera.aspect;
+  seq.u = Math.min(1, seq.u + dt / time * (1 + .4 * beat * amp));                     // surges on the downstroke
+  const at = along(P, seq.u), a = along(P, seq.u - .03), b = along(P, seq.u + .03), hh = half * (camera.position.z - at[2]);
+  const vx = (b[0] - a[0]) * asp, vy = b[1] - a[1], vz = (b[2] - a[2]) * .11;
+  const pace = Math.hypot(vx, vy) + .08; fwd.set(vx, vy + .1, Math.max(-.75 * pace, Math.min(.75 * pace, vz))).normalize();   // never fully edge-on
+  const turn = Math.atan2(Math.sin(Math.atan2(vx, vy) - seq.head), Math.cos(Math.atan2(vx, vy) - seq.head)); seq.head += turn * Math.min(1, dt * 6);
+  nrm.set(0, .22, 1); nrm.addScaledVector(fwd, -nrm.dot(fwd)).normalize(); rgt.crossVectors(fwd, nrm);
+  qAim.setFromRotationMatrix(mBasis.makeBasis(rgt, fwd, nrm));
+  qAim.multiply(qTurn.setFromAxisAngle(fwd.set(0, 1, 0), Math.max(-.45, Math.min(.45, turn * .8))));       // bank
+  qAim.multiply(qTurn.setFromAxisAngle(fwd.set(1, 0, 0), -.16 * beat * amp));                           // body rocks against the wings
+  pose.q.slerp(qAim, Math.min(1, dt * 9));
+  pose.x = at[0] * hh * asp; pose.y = at[1] * hh - .11 * Math.cos(seq.phase) * amp; pose.z = at[2];
+  // Raised towards you, snapped down, with the tips trailing
+  flap.value = -.16 - .84 * Math.cos(seq.phase + .35 * beat) * amp; flex.value = -.75 * beat * amp;
 }
 function sequence(dt, idle) {                                 // sets the pose and wing angle for this frame
   seq.T += dt; const T = seq.T, m = seq.mode;
-  const half = z => Math.tan(THREE.MathUtils.degToRad(15)) * (camera.position.z - z), FARZ = -7, hh = half(FARZ), hw = hh * camera.aspect;
-  Object.assign(pose, { x: 0, y: 0, z: 0, rz: 0, ry: 0, rx: 0, s: 1 }); flap.value = idle;
+  pose.x = pose.y = pose.z = pose.rx = pose.w = 0; pose.s = 1; flap.value = idle; flex.value = 0;
   if (m === 'home') { if (wantGames()) begin(reduced ? 'games' : 'charge'); }
-  else if (m === 'games') { if (!wantGames()) begin(reduced ? 'back' : 'back'); }
+  else if (m === 'games') { if (!wantGames()) begin('back'); }
   else if (m === 'charge') {
-    const lead = seq.absorbed ? 1.15 : 0, q = T - lead;           // the wave runs through first, then it gathers itself
+    const q = T - (seq.absorbed ? 1.1 : 0);                      // the wave runs through first, then it gathers itself
     if (seq.absorbed) { pulse.value = T * 2.1 - .1; pulseA.value = Math.min(1, T * 8); }
     const kick = seq.absorbed ? Math.exp(-T * 5) * Math.sin(T * 16) : 0;             // a small jolt as it goes in
-    const c = smooth(0, .42, q);
-    flap.value = idle + kick * .22 + (1.12 - idle) * c + (q > .3 ? Math.sin(T * 60) * .025 : 0);
-    pose.y = -.1 * c + kick * .03; pose.rx = .16 * c; pose.s = 1 - .04 * c;
-    if (q > .56) { begin('away'); seq.phase = Math.PI / 2; }
+    const c = smooth(0, .5, q);                                  // wings rise towards you, body sinks: about to spring
+    flap.value = idle + kick * .2 + (-1 - idle) * c; flex.value = .5 * Math.sin(Math.PI * c);
+    pose.y = -.1 * c + kick * .03; pose.rx = .14 * c; pose.s = 1 - .03 * c;
+    if (q > .55) { begin('away'); seq.phase = seq.u = seq.head = 0; pose.q.copy(B.quaternion); }
   } else if (m === 'away') {
-    const k = Math.min(1, T / AWAY), q = k * (.82 + .18 * k), P = [[0, -.1, 0], [-.3 * hw * .5, .9, 1.1], [hw * .15, .1, -4], [hw * .8, hh + 1.5, FARZ]];
-    const [p, d] = fromTo(P, q); seq.phase += dt * (25 - 5 * k);
-    const beat = Math.sin(seq.phase), on = Math.min(1, T * 6);
-    flap.value = .38 + .78 * beat;
-    pose.x = p[0] + Math.sin(T * 7.3) * .1 * on; pose.y = p[1] + (-Math.sin(seq.phase - .9) * .13 + Math.sin(T * 5.1) * .1) * on; pose.z = p[2];
-    pose.rz = Math.max(-1, Math.min(1, -Math.atan2(d[0], Math.abs(d[1]) + 1.2))) * on * .9 + Math.sin(T * 6.1) * .12 * on;
-    pose.ry = Math.sin(T * 4.3 + .4) * .32 * on; pose.rx = .16 - .4 * smooth(0, .5, T); pose.s = .96 + .04 * on;
-    pulseA.value = Math.max(0, 1 - T / 1.4) * (seq.absorbed ? 1 : pulseA.value); pulse.value += dt * 2;
-    if (T > .85) showList(true);
+    const k = seq.u, glide = smooth(.34, .42, k) * (1 - smooth(.5, .6, k));             // a short glide through the turn
+    seq.phase += dt * (T < .16 ? 19 : 25 + 13 * k) * (1 - .55 * glide);
+    flyAlong(OUT, dt, AWAY, 1 - .72 * glide);
+    pose.w = smooth(0, .35, T); pose.s = .97 + .03 * smooth(0, .2, T);
+    pulseA.value = Math.max(0, 1 - T / 1.5) * (seq.absorbed ? 1 : 0); pulse.value += dt * 2;
+    seq.owed = (seq.owed || 0) + dt * 170 * (1 - k); fly.trail(seq.owed | 0); seq.owed %= 1;
+    if (T > 1.25) showList(true);
     if (k >= 1) begin('games');
   } else if (m === 'back') {
     if (reduced) { begin('home'); return; }
-    const k = Math.min(1, T / BACK), q = 1 - (1 - k) * (1 - k), P = [[-hw * .75, -hh - 1.5, FARZ], [-hw * .1, -hh * .2, -3.5], [.25, .35, .3], [0, 0, 0]];
-    const [p, d] = fromTo(P, q), w = smooth(.55, 1, k), on = 1 - w; seq.phase += dt * (22 - 14 * k);
-    flap.value = (.38 + .7 * Math.sin(seq.phase)) * on + idle * w;
-    pose.x = p[0] + Math.sin(T * 6.3) * .08 * on; pose.y = p[1] - Math.sin(seq.phase - .9) * .12 * on; pose.z = p[2];
-    pose.rz = Math.max(-1, Math.min(1, -Math.atan2(d[0], Math.abs(d[1]) + .8))) * on; pose.ry = Math.sin(T * 4.1) * .25 * on;
-    if (k >= 1) begin('home');
+    if (T <= dt * 1.5) { seq.u = 0; seq.phase = 0; seq.head = .4; pose.q.identity(); }
+    const w = smooth(.68, 1, seq.u);
+    seq.phase += dt * (34 - 20 * seq.u); flyAlong(IN, dt * (1 - .45 * w), BACK, 1 - .75 * w);
+    flap.value += (idle - flap.value) * w; flex.value *= 1 - w; pose.w = 1 - w; pose.y *= 1 - w * w;
+    if (seq.u >= 1) begin('home');
   }
 }
 if (wantGames()) begin('games');
@@ -809,7 +834,7 @@ function frame() {
   B.rotation.x = reduced ? .25 : .28 + Math.sin(t * .17) * .04 - tiltY * .1;
   B.position.y = reduced ? 0 : Math.sin(t * .6) * .03;
   B.position.x = pose.x; B.position.y += pose.y; B.position.z = pose.z; B.scale.setScalar(pose.s);
-  B.rotation.z = pose.rz; B.rotation.y += pose.ry; B.rotation.x += pose.rx;
+  B.rotation.z = 0; B.rotation.x += pose.rx; if (pose.w > 0) B.quaternion.slerp(pose.q, pose.w);
   B.updateMatrixWorld();
   const settled = seq.mode === 'home' || seq.mode === 'absorb';           // the cursor only stirs it while it is at rest
   boxK += ((settled || seq.mode === 'charge' ? 1 : 0) - boxK) * Math.min(1, dtReal * (settled ? 2.5 : 9)); if (boxK < .01) boxK = 0;
