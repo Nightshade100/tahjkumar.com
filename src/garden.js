@@ -160,13 +160,23 @@ async function start() {
         o = vec4(vec3(.68, .9, .87) * v * .62, 0.);
       }`],
     flower: [`${COMMON}
-      layout(location=0) in vec4 aP; uniform vec4 uF; uniform vec4 uPetal; uniform float uTime, uUnit; out vec4 vC;                                   // aP: part (0 stem, 1 bloom, 2 heart), x, y, seed · uF: x, height, growth, lean
+      layout(location=0) in vec4 aP; layout(location=1) in vec4 uF; layout(location=2) in vec4 uPetal; uniform float uTime, uUnit; out vec4 vC;                                   // aP: part (0 stem, 1 bloom, 2 heart), x, y, seed · uF: x, height, growth, lean
       void main() {
         float g = uF.z, t = aP.x < .5 ? min(aP.y, g) : g, open_ = smoothstep(.62, 1., g); vec2 q = vec2(uF.x + uF.w * uF.y * t * t, uView.y + 4. - uF.y * t);
         if (aP.x > .5) q += aP.yz * 21. * uUnit * open_; else if (aP.z != 0.) q += vec2(aP.z, -abs(aP.z) * .55) * 26. * uUnit * smoothstep(aP.y, aP.y + .3, g);
         float up = uView.y - q.y; q.x += (sin(uTime * .7 + q.x * .006 + 2.) * .06 + sin(uTime * 1.7 + q.x * .013) * .02) * up * up / (uView.y * .5);
         vec3 c = aP.x < .5 ? mix(vec3(.55), uPetal.rgb, .35) * .55 * min(1., uPetal.a * 1.5) : (aP.x < 1.5 ? mix(uPetal.rgb, vec3(1.), .36 * aP.w) * .95 : vec3(1., .9, .7)) * uPetal.a;
         vC = vec4(c * (.82 + .18 * sin(uTime * (1. + aP.w) + aP.w * 40.)) * smoothstep(0., .08, g), 1.); gl_PointSize = (aP.x < .5 ? 1.5 : 1.8) * uDpr; gl_Position = vec4(q.x / uView.x * 2. - 1., 1. - q.y / uView.y * 2., 0., 1.);
+      }`, `${FHEAD} in vec4 vC; void main() { ${DOT} o = vec4(vC.rgb * g, 0.); }`],
+    fern: [`${COMMON}
+      layout(location=0) in vec4 aP; layout(location=1) in vec4 aQ; layout(location=2) in vec4 uF; layout(location=3) in vec4 uPetal; uniform float uTime; out vec4 vC;          // aP: point on the stalk, reach of the leaflet from it · aQ: along the frond, delay, seed, how far out on the leaflet
+      void main() {
+        float g = clamp((uF.z - aQ.y) / (1. - aQ.y), 0., 1.) * 1.02, lean = uF.w; vec2 p = aP.xy + aP.zw * smoothstep(aQ.x, aQ.x + .28, g * 1.28);
+        vec2 q = vec2(uF.x + (p.x + lean * p.y * p.y) * uF.y, uView.y + 4. - p.y * uF.y); float up = uView.y - q.y;
+        q.x += (sin(uTime * .7 + uF.x * .006) * .07 + sin(uTime * 1.5 + uF.x * .013 + p.y * 2.) * .025) * up * up / (uView.y * .5);
+        float frost = step(aQ.w, -.5), glint = frost * pow(.5 + .5 * sin(uTime * (.7 + 1.1 * aQ.z) + aQ.z * 90.), 26.) * step(.62, fract(aQ.z * 7.7));      // a few specks catch the light
+        vC = vec4((mix(uPetal.rgb, mix(vec3(.72, .95, .82), vec3(1.), frost), .55 * aQ.x) * uPetal.a * (1. - .25 * max(aQ.w, 0.)) * mix(1., .45 + .75 * aQ.x, frost) + vec3(.8, .92, 1.) * glint) * (.9 + .1 * sin(uTime * (.6 + aQ.z) + aQ.z * 40.)) * step(aQ.x, g), 1.);
+        gl_PointSize = (1.5 + 1.3 * glint) * uDpr; gl_Position = vec4(q.x / uView.x * 2. - 1., 1. - q.y / uView.y * 2., 0., 1.);
       }`, `${FHEAD} in vec4 vC; void main() { ${DOT} o = vec4(vC.rgb * g, 0.); }`],
     stars: [`${COMMON}
       layout(location=0) in vec4 aP; uniform vec4 uA; uniform float uT, uTime; out vec4 vC;                                           // Nova: its light scatters across the sky and stays a while
@@ -237,7 +247,18 @@ async function start() {
   for (const [t, d] of [[.34, 1], [.52, -1]]) for (let i = 0; i < 34; i++) fl.push(0, t + R(-.02, .02), d * (i + 1) / 34, Math.random());
   for (let i = 0; i < 260; i++) { const a = R(0, 6.2832), e = Math.abs(Math.cos(a * 2.5)) ** .55, q = e * (Math.random() < .5 ? 1 : Math.sqrt(Math.random())); fl.push(1, Math.cos(a) * q, Math.sin(a) * q * .82, Math.random()); }
   for (let i = 0; i < 34; i++) { const a = R(0, 6.2832), q = .2 * Math.sqrt(Math.random()); fl.push(2, Math.cos(a) * q, Math.sin(a) * q * .82, Math.random()); }
-  const vFlower = vao([[buf(new Float32Array(fl)), [4]]]), flowers = [];      // grown by Bloom and Leaf; the last twenty stay
+  const flowers = [], plot = { undefined: gl.createBuffer(), fern: gl.createBuffer(), grass: gl.createBuffer() };      // everything visitors grow, no limit: each kind is drawn in one go
+  const vFlower = vao([[buf(new Float32Array(fl)), [4]], [plot[undefined], [4, 4], true]]);
+  // The same feathery plant as in the background: one stalk with pairs of arching leaves that shorten towards the top
+  const fe = []; for (let i = 0; i < 130; i++) fe.push(0, i / 130, 0, 0, i / 130, 0, Math.random(), 0);
+  for (let k = 1; k <= 8; k++) for (const sd of [-1, 1]) for (let i = 1; i <= 30; i++) { const t = i / 30, l = .34 * (1 - k / 10); fe.push(0, k / 9, sd * l * t * .85, l * t * .75 - l * t * t * .45, k / 9, 0, Math.random(), t); }
+  const vFern = vao([[buf(new Float32Array(fe)), [4, 4]], [plot.fern, [4, 4], true]]);        // grown by Leaf
+  // Frosted grass: a low patch of fine blades that spreads outwards from the middle
+  const gs = []; for (let k = 0; k < 46; k++) {
+    const u = (k + R(.1, .9)) / 46 * 2 - 1, x = Math.sign(u) * Math.abs(u) ** 1.15 * 1.75, tall = R(.5, 1) * (1 - .5 * u * u), bend = R(-.34, .34) + u * .16, late = Math.min(.6, Math.abs(u) * .6), m = Math.round(tall * 34);
+    for (let i = 0; i <= m; i++) { const t = i / m; gs.push(x + bend * t * t, tall * (t - .12 * Math.abs(bend) * t * t), 0, 0, t, late, Math.random(), -1); }
+  }
+  const vGrass = vao([[buf(new Float32Array(gs)), [4, 4]], [plot.grass, [4, 4], true]]);       // grown by Snow
   const SN = small ? 420 : 900, st = []; for (let i = 0; i < SN; i++) st.push(Math.random(), Math.random() ** 1.15 * .96, Math.random(), Math.random()); const vStars = vao([[buf(new Float32Array(st)), [4]]]);
   const TN = 1400, tr = new Float32Array(TN * 8).fill(-99), trB = buf(tr, true), vTrail = vao([[trB, [4, 4]]]); let ti = 0, tDirty = false;
   const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image); gl.generateMipmap(gl.TEXTURE_2D);
@@ -275,9 +296,9 @@ async function start() {
 
   // ---------- Butterflies ----------
   // What each kind leaves behind: seconds it lasts, seconds the wings take to go, [shape, how many]
-  const FX = { dust: [3.5, .14], crystal: [3, 0], bloom: [11, .2, 0, 30], leaf: [12, .16, 1, 24], snow: [14, .3, 2, 46], frost: [2.8, .12, 3, 60], ember: [2.6, 1.1, 4, 90], smoke: [4.8, 1.3, 5, 300], ripple: [2.8, .6], twin: [14, 14], nova: [14, .5] };
+  const FX = { dust: [3.5, .14], crystal: [3, 0], bloom: [11, .2, 0, 30], leaf: [12, .16, 1, 24], snow: [14, .3, 2, 46], frost: [2.8, .12, 3, 60], ember: [2.6, 1.1, 4, 90], smoke: [4.8, 1.3, 5, 300], ripple: [2.8, .6], twin: [14, 14], nova: [14, .5], seed: [30, 0] };
   const FOLLOWS = ['dust'];                                        // only Dust plays with the cursor
-  const GROWS = { bloom: { after: 2.2, petal: [1, .5, .7, 1] }, leaf: { after: 2.8, petal: [.26, .84, .26, .38] } };      // these two plant a flower where they fall. petal = colour, brightness
+  const GROWS = { bloom: { after: 2.2, petal: [1, .5, .7, 1] }, leaf: { after: 2.8, petal: [.26, .78, .36, .5], shape: 'fern' }, snow: { after: 4.2, petal: [.74, .87, 1, .52], shape: 'grass' }, sol: { petal: [1, .72, .2, .8] }, twin: { petal: [.62, .42, 1, 1] } };      // Bloom plants a flower where it falls, Leaf a fern, Snow a patch of frosted grass; Sol and Twin drop a seed. petal = colour, brightness
   const flock = [], fx = [], names = Object.keys(KINDS), common = names.filter(k => k !== 'nova');
   const base = () => clamp(Math.min(VW, VH) * .056, 34, 66);
   const hatch = (kind, first) => ({ kind, x: -999, y: 0, wait: 0, dir: 0, turn: 0, speed: 60, depth: kind === 'nova' ? 1.35 : R(.78, 1.5), phase: R(0, 6), wob: R(0, 6), T: R(0, 60), goal: [0, 0], goalT: 0, near: false, act: -1, hit: [0, 0], lit: 0, warm: 0, ice: 0, owed: 0, px: 0, py: 0, a: 0, rx: 0, ry: 0, head: 0, reach: 100, size: 50, fade: 0, rank: first ? 0 : Math.random() });
@@ -286,7 +307,7 @@ async function start() {
   // Everyone arrives from the left or right edge: a trickle when the page opens, then one for each that is popped
   function arrive(b) {
     const right = Math.random() < .5; b.size = base() * b.depth; b.x = b.px = right ? VW + b.size : -b.size; b.y = b.py = R(.12, .72) * VH;
-    b.dir = (right ? Math.PI : 0) + R(-.45, .45); b.turn = 0; b.speed = 110; b.fade = 1; b.act = -1; b.lit = b.warm = b.owed = b.ice = 0; b.visit = NOVA_STAY; b.leave = 0; b.near = b.chase = false;
+    b.dir = (right ? Math.PI : 0) + R(-.45, .45); b.turn = 0; b.speed = 110; b.fade = 1; b.act = -1; b.lit = b.warm = b.owed = b.ice = 0; b.visit = NOVA_STAY; b.leave = 0; b.rush = false; b.near = b.chase = false;
   }
   [...flock].sort(() => Math.random() - .5).forEach((b, i) => { b.wait = 1 + i * (small ? .75 : .42) + R(0, .5); });
   flock.sort((a, b) => a.depth - b.depth);                          // small (far) ones behind
@@ -302,6 +323,7 @@ async function start() {
     if (b.side) { split(b); return; }                                // one of Twin's halves: doesn't add to the tally
     const k = b.size / 2.2, dx = (mx - b.px) / k, dy = -(my - b.py) / k, h = b.head, c = Math.cos(-h), s = Math.sin(-h);
     b.hit = b.kind === 'dust' ? [(c * dx - s * dy) * .6, (s * dx + c * dy) * .6] : [dx * .6, dy * .6];
+    if (b.kind === 'sol' || b.kind === 'twin') dropSeed(b);            // Twin's halves never reach here, so only its first click drops one
     if (b.kind === 'sol') b.act = 0; else pop(b);
     found(b.kind);
   });
@@ -327,12 +349,25 @@ async function start() {
     b.fade = 0; b.wait = b.kind === 'nova' ? NOVA_GAP() : R(3, 6);
     if (b.kind === 'frost') for (const o of flock) if (o !== b && o.fade > .5 && Math.hypot(o.px - b.px, o.py - b.py) < Math.min(VW, VH) * .27) o.ice = R(3.6, 4.6);
   }
+  function room(px) {                                               // the clearest spot nearby
+    let x = 0, best = -1; for (let k = 0; k < 14 && best < 46; k++) { const c = clamp(px + R(-30, 30) * (1 + k * .5), 30, VW - 30), d = Math.min(99, ...flowers.map(q => Math.abs(q.x - c))); if (d > best) { best = d; x = c; } }
+    return x;
+  }
+  function sprout(kind, x) {
+    const G = GROWS[kind]; flowers.push({ x, h: VH * (G.shape === 'grass' ? R(.068, .092) : R(.17, .3)), lean: R(-.2, .2), g: 0, petal: G.petal, shape: G.shape });
+  }
+  const dropSeed = b => fx.push({ kind: 'seed', from: b.kind, act: 0, dir: 0, speed: 0, px: b.px, py: b.py + b.size * .3, x0: b.px, vy: 20, spot: room(b.px), wob: R(0, 6), owed: 0, fade: 1 });
+  function clearGarden() {                                          // every butterfly leaves by the nearest side, everything visitors grew sinks away, then new ones drift in as they did at the start
+    for (const q of flowers) q.old = true;
+    for (let i = fx.length; i--;) if (fx[i].kind === 'seed') fx.splice(i, 1); else fx[i].seedling = true;
+    for (const b of flock) { if (b.fade > 0) { b.leave = b.x > VW / 2 ? 1 : -1; b.rush = true; b.ice = 0; b.act = -1; } else if (b.kind !== 'nova') b.wait = R(4, 12); }
+  }
   function steer(b, dt, lights, chasers) {
     b.T += dt; const reach = clamp(Math.min(VW, VH) * .068, 42, 84), pace0 = clamp(VW * .085, 58, 150) * (.7 + .4 * b.depth) * (reduced ? .4 : 1);
     if (b.ice > 0) { b.speed = 0; b.y += 5 * dt; return; }                         // frozen in mid-air
     const drift = Math.sin(b.T * 1.1 + b.wob) * 1.1 + Math.sin(b.T * 2.7 + b.wob * 3) * .8;
-    let tx = mx, ty = my, r = reach, follow = chasers.includes(b); const mine = follow;
-    if (!follow && b.kind !== 'sol') for (const l of lights) { const q = Math.hypot(l.x - b.x, l.y - b.y); if (l.lit > .5 && q < l.reach * 1.7) { follow = true; tx = l.x; ty = l.y; r = reach * (1.1 + b.rank * 1.5); break; } }
+    let tx = mx, ty = my, r = reach, follow = chasers.includes(b) && !b.leave; const mine = follow;
+    if (!follow && !b.leave && b.kind !== 'sol') for (const l of lights) { const q = Math.hypot(l.x - b.x, l.y - b.y); if (l.lit > .5 && q < l.reach * 1.7) { follow = true; tx = l.x; ty = l.y; r = reach * (1.1 + b.rank * 1.5); break; } }
     let want, agility, pace;
     if (follow) {                                                    // playful arcs around the cursor, or around a lit Sol
       if (!b.near || (b.goalT -= dt) <= 0 || Math.hypot(tx + b.goal[0] - b.x, ty + b.goal[1] - b.y) < reach * .45) {
@@ -341,7 +376,7 @@ async function start() {
       }
       b.near = true; const gx = clamp(tx + b.goal[0], 30, VW - 30), gy = clamp(ty + b.goal[1], 30, VH - 30); want = wrap(Math.atan2(gy - b.y, gx - b.x) - b.dir) * 4.5 + drift * .5; agility = 5.2; pace = mine ? clamp(VW * .1, 70, 190) * (reduced ? .4 : 1) / pace0 * (1.15 + .25 * Math.sin(b.T * 2.3 + b.wob)) : 1.2;
     } else {
-      if (b.leave) { b.near = false; b.turn += (clamp(wrap((b.leave > 0 ? 0 : Math.PI) - b.dir) * 3 + drift * .6, -3, 3) - b.turn) * Math.min(1, dt * 7); b.dir += b.turn * dt; b.speed += (pace0 * 1.25 - b.speed) * Math.min(1, dt * 3); b.x += Math.cos(b.dir) * b.speed * dt; b.y += Math.sin(b.dir) * b.speed * dt; return; }
+      if (b.leave) { b.near = false; b.turn += (clamp(wrap((b.leave > 0 ? 0 : Math.PI) - b.dir) * 3 + drift * .6, -3, 3) - b.turn) * Math.min(1, dt * 7); b.dir += b.turn * dt; b.speed += ((b.rush ? Math.max(260, VW * .3) : pace0 * 1.25) - b.speed) * Math.min(1, dt * 3); b.x += Math.cos(b.dir) * b.speed * dt; b.y += Math.sin(b.dir) * b.speed * dt; return; }
       b.near = false; const m = Math.min(VW, VH) * .14, low = VH * .8, out = Math.max(m - b.x, b.x - (VW - m), m - b.y, b.y - low, 0) / m;
       want = drift + wrap(Math.atan2(VH * .42 - b.y, VW / 2 - b.x) - b.dir) * 4 * Math.min(1, out); agility = 2.8; pace = 1 + .18 * Math.sin(b.T * 1.6 + b.wob);
       if (b.lit > .3) { const low = clamp((VH * .72 - b.y) / (VH * .2), -1, 1); want += wrap(Math.atan2(low, Math.cos(b.dir) < 0 ? -.8 : .8) - b.dir) * 2.6 * b.lit; }      // a lit Sol dips down to the flowers
@@ -353,12 +388,14 @@ async function start() {
 
   // ---------- Finding them ----------
   const $ = id => document.getElementById(id), KEY = 'garden-found'; let seen = [], toastT = 0;
-  try { seen = JSON.parse(localStorage.getItem(KEY) || '[]').filter(k => KINDS[k]); } catch {}
+  // Progress lasts for one visit: it survives a reload, and is gone once the tab is closed
+  try { localStorage.removeItem('garden-found'); localStorage.removeItem('garden-caught'); } catch {}      // left over from when it was kept for good
+  try { seen = JSON.parse(sessionStorage.getItem(KEY) || '[]').filter(k => KINDS[k]); } catch {}
   // Nova only visits once the other eleven are found: every 4 to 8 minutes, for about 25 seconds, then it flies off
   const NOVA_GAP = () => R(240, 480), NOVA_STAY = 25;
   const rare = soon => { if (common.every(k => seen.includes(k)) && !flock.some(b => b.kind === 'nova')) { const n = hatch('nova', true); n.wait = soon ? R(60, 120) : R(120, 300); flock.push(n); } };
   rare();
-  let caught = {}; try { caught = JSON.parse(localStorage.getItem('garden-caught') || '{}') || {}; } catch {}
+  let caught = {}; try { caught = JSON.parse(sessionStorage.getItem('garden-caught') || '{}') || {}; } catch {}
   for (const k of names) caught[k] = seen.includes(k) ? Math.max(1, caught[k] | 0) : 0;
   const rows = {}; for (const k of names) { const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('span'); li.append(a, b); $('list').append(li); rows[k] = [li, a, b]; }
   function tally() {                                                // the count in the corner, and the list behind it
@@ -368,12 +405,13 @@ async function start() {
   tally();
   const menu = on => { $('menu').classList.toggle('on', on); $('count').setAttribute('aria-expanded', on); };
   $('count').addEventListener('click', () => menu(!$('menu').classList.contains('on')));
+  $('clear').addEventListener('click', () => { menu(false); clearGarden(); });
   addEventListener('keydown', e => { if (e.key === 'Escape') menu(false); });
   addEventListener('pointerdown', e => { if (!e.target.closest('#menu, #count')) menu(false); });
   function found(kind) {                                            // first time only: "You found Sol" at the top, the tally at the bottom
-    $('hint').classList.add('off'); caught[kind]++; try { localStorage.setItem('garden-caught', JSON.stringify(caught)); } catch {}
+    $('hint').classList.add('off'); caught[kind]++; try { sessionStorage.setItem('garden-caught', JSON.stringify(caught)); } catch {}
     if (seen.includes(kind)) { tally(); return; }
-    seen.push(kind); try { localStorage.setItem(KEY, JSON.stringify(seen)); } catch {}
+    seen.push(kind); try { sessionStorage.setItem(KEY, JSON.stringify(seen)); } catch {}
     rare(true); const k = KINDS[kind], pops = [$('you'), $('found')]; tally();
     $('kind').textContent = k.name; $('kind').style.color = `rgb(${k.speck.map(v => v * 255 | 0)})`;
     $('found').textContent = `${seen.length}/${TOTAL} butterflies found`;
@@ -407,11 +445,16 @@ async function start() {
         continue;
       }
       f.act += dt; f.speed *= Math.exp(-dt * 3.5); f.px += Math.cos(f.dir) * f.speed * dt; f.py += Math.sin(f.dir) * f.speed * dt;
-      if (GROWS[f.kind] && !f.seedling && f.act > GROWS[f.kind].after) { f.seedling = true; if (flowers.filter(q => !q.old).length >= 20) flowers.find(q => !q.old).old = true; let x = 0, room = -1; for (let k = 0; k < 14 && room < 46; k++) { const c = clamp(f.px + R(-30, 30) * (1 + k * .5), 30, VW - 30), d = Math.min(99, ...flowers.map(q => Math.abs(q.x - c))); if (d > room) { room = d; x = c; } }      // the clearest spot nearby
-        flowers.push({ x, h: VH * R(.17, .3), lean: R(-.2, .2), g: 0, petal: GROWS[f.kind].petal }); }
+      if (f.kind === 'seed') {                                         // a glowing seed: sinks, swaying, towards a clear spot, then sprouts
+        f.vy += (VH * .3 - f.vy) * Math.min(1, dt * 1.4); f.py += f.vy * dt; f.x0 += (f.spot - f.x0) * Math.min(1, dt * .9); f.px = f.x0 + Math.sin(f.act * 3 + f.wob) * 9 * Math.min(1, f.act);
+        f.owed += dt * 16; while (f.owed >= 1) { f.owed--; tr.set([f.px + R(-1.5, 1.5), f.py, R(-5, 5), R(-12, 0), ...GROWS[f.from].petal.slice(0, 3), now], ti++ % TN * 8); tDirty = true; }
+        if (f.py > VH - 5) { sprout(f.from, f.px); f.act = 99; }
+        continue;
+      }
+      const G = GROWS[f.kind]; if (G && G.after && !f.seedling && f.act > G.after) { f.seedling = true; sprout(f.kind, room(f.px)); }
     }
     for (let i = fx.length; i--;) if (fx[i].act > FX[fx[i].kind][0]) fx.splice(i, 1);
-    for (let i = flowers.length; i--;) { const q = flowers[i]; q.g += q.old ? -dt * .5 : (1 - q.g) * Math.min(1, dt * 1.1); if (q.g < 0) flowers.splice(i, 1); }
+    for (let i = flowers.length; i--;) { const q = flowers[i]; q.g += q.old ? -dt * 1.3 : (q.g > .999 ? 0 : (1 - q.g) * Math.min(1, dt * 1.1)); if (q.g < 0) flowers.splice(i, 1); }
     flock.forEach(b => {
       const stay = shown === want || b.rank * want < shown;
       if (b.wait > 0) { if (!stay || (b.wait -= dt) > 0) return; arrive(b); }          // not here yet
@@ -420,8 +463,8 @@ async function start() {
       steer(b, dt, lights, chasers);
       if (b.kind === 'nova' && b.ice <= 0) {
         if (!b.leave && (b.visit -= dt) <= 0) b.leave = b.x > VW / 2 ? 1 : -1;
-        if (b.leave && (b.x < -b.size || b.x > VW + b.size)) { b.fade = 0; b.wait = NOVA_GAP(); return; }
       }
+      if (b.leave && (b.x < -b.size || b.x > VW + b.size)) { b.fade = 0; b.wait = b.kind === 'nova' ? NOVA_GAP() : R(2.5, 10); return; }
       if (b.ice > 0) b.ice -= dt;
       b.phase += dt * (9 + 3.5 * Math.sin(b.T * .8 + b.wob) + (b.near ? 2.5 : 0)) * (reduced ? .4 : 1) * (b.ice > 0 ? 0 : 1);
       b.px = b.x; b.py = b.y - Math.sin(b.phase - .8) * b.size * .06; b.head = -b.dir - Math.PI / 2; b.a = .42 + .62 * Math.sin(b.phase);
@@ -443,6 +486,7 @@ async function start() {
     return [[b.px, b.py, b.size / 2.2, b.head], [b.rx, b.ry, b.a, b.fade], [k[0] + (1.12 - k[0]) * w, k[1] + (.86 - k[1]) * w, k[2] + (.56 - k[2]) * w, g], [0, Math.max(K.rime || 0, clamp(b.ice * 2.5)), b.kind === 'nova' ? now * .07 % 1 : -1, K.fill || 0]];
   };
   const ADD = () => gl.blendFunc(gl.ONE, gl.ONE), OVER = () => gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  let drawn = 0;
   function draw() {
     gl.viewport(0, 0, cvs.width, cvs.height); gl.clearColor(4 / 255, 5 / 255, 7 / 255, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); ADD();
     const here = flock.filter(b => b.fade > .02), sols = here.filter(b => b.kind === 'sol'), unit = clamp(Math.min(VW, VH) / 800, .72, 1.5), vm = Math.min(VW, VH); let u, i = 0;
@@ -451,10 +495,17 @@ async function start() {
     const lamps = [...sols.map(b => [b.px, b.py, b.reach, (.28 + .95 * b.lit) * b.fade]), ...fx.filter(f => f.kind === 'ember').map(f => [f.px, f.py - 20, vm * .3, clamp(f.act * 2.5) * clamp(2.2 - f.act) * .8])].sort((a, b) => b[3] - a[3]).slice(0, 8);
     lightU.fill(0); lamps.forEach((l, j) => lightU.set(l, j * 4));
     u = use('plants'); gl.uniform4fv(u.uLight, lightU); gl.uniform3f(u.uCur, mx, my, vm * .2); gl.bindVertexArray(vPlants); gl.drawArrays(gl.POINTS, 0, plantN);
-    if (flowers.length) { u = use('flower'); gl.uniform1f(u.uUnit, unit); gl.bindVertexArray(vFlower); for (const f of flowers) { gl.uniform4f(u.uF, f.x, f.h, Math.max(0, f.g), f.lean); gl.uniform4fv(u.uPetal, f.petal); gl.drawArrays(gl.POINTS, 0, fl.length / 4); } }
-    const glow = (x, y, r, a, c) => halo.set([x, y, r, a, ...c, 0], i++ * 8);
+    const plotDirty = flowers.length !== drawn || flowers.some(f => f.old || f.g < .998); drawn = flowers.length;       // only re-sent while something is growing or going
+    for (const [shape, prog, v, n] of [['grass', 'fern', vGrass, gs.length / 8], ['fern', 'fern', vFern, fe.length / 8], [undefined, 'flower', vFlower, fl.length / 4]]) {
+      const set = flowers.filter(f => f.shape === shape); if (!set.length) continue;
+      // light adds up, so a crowded bed is drawn a little fainter and never burns out to white
+      if (plotDirty) { const d = new Float32Array(set.length * 8), crowd = set.reduce((t, f) => t + clamp(f.g), 0) * 45 / VW, dim = Math.pow(Math.max(1, crowd), shape === 'fern' ? -.35 : -.75); set.forEach((f, k) => d.set([f.x, f.h, Math.max(0, f.g), f.lean, f.petal[0], f.petal[1], f.petal[2], f.petal[3] * dim], k * 8)); gl.bindBuffer(gl.ARRAY_BUFFER, plot[shape]); gl.bufferData(gl.ARRAY_BUFFER, d, gl.DYNAMIC_DRAW); }
+      u = use(prog); if (u.uUnit) gl.uniform1f(u.uUnit, unit); gl.bindVertexArray(v); gl.drawArraysInstanced(gl.POINTS, 0, n, set.length);
+    }
+    const glow = (x, y, r, a, c) => halo.set([x, y, r, a, c[0], c[1], c[2], 0], i++ * 8);
     for (const b of sols) glow(b.px, b.py, b.reach * (1 + .1 * b.lit), (.1 + .24 * b.lit) * b.fade * (.94 + .06 * Math.sin(now * 5 + b.wob)), [1, .66, .28]);
     for (const b of here) { const g = KINDS[b.kind].glow; if (g && i < MAX - 8) glow(b.px, b.py, b.size * 1.7, g[1] * b.fade, g[0]); }
+    for (const f of fx) if (f.kind === 'seed' && i < MAX) { const c = GROWS[f.from].petal; glow(f.px, f.py, 15 * unit, 1.1, c); glow(f.px, f.py, 5 * unit, 2.2, [1, .95, .9]); }
     for (const f of fx) if (i < MAX) { if (f.kind === 'ember') glow(f.px, f.py - 14 * unit, vm * .2, clamp(f.act * 3) * clamp((2.3 - f.act) * .8) * .2, [1, .42, .14]); if (f.kind === 'frost') glow(f.px, f.py, vm * .29 * (1 - Math.exp(-f.act * 5)), clamp(1 - f.act / 1.3) * .24, [.45, .75, 1]); if (f.kind === 'nova') glow(f.px, f.py, vm * (.1 + .5 * (1 - Math.exp(-f.act * 3))), clamp(1 - f.act / 1.4) * .5, [.7, .62, 1]); }
     use('halo'); gl.bindBuffer(gl.ARRAY_BUFFER, haloB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, halo, 0, i * 8); gl.bindVertexArray(vHalo); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, i);
     if (tDirty) { gl.bindBuffer(gl.ARRAY_BUFFER, trB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, tr); tDirty = false; }
