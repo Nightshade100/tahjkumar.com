@@ -10,7 +10,7 @@ const KINDS = {
   frost:   { name: 'Frost',   tint: [.56, .78, 1.12],   speck: [.62, .82, 1],   n: 2, rime: .45 },
   ember:   { name: 'Ember',   tint: [.3, .3, .32],      speck: [1, .42, .2],    n: 2, fill: .12, glow: [[1, .28, .1], .1] },
   leaf:    { name: 'Leaf',    tint: [.56, .8, .42],     speck: [.6, .82, .45],  n: 2 },
-  ripple:  { name: 'Ripple',  tint: [.74, .94, .91],    speck: [.68, .9, .87],  n: 2, fill: .22 },
+  rain:    { name: 'Rain',    tint: [.74, .94, .91],    speck: [.68, .9, .87],  n: 2, fill: .22 },
   snow:    { name: 'Snow',    tint: [.98, 1, 1.04],     speck: [.93, .96, 1],   n: 2, fill: .8 },
   smoke:   { name: 'Smoke',   tint: [.5, .51, .55],     speck: [.62, .63, .68], n: 2, fill: .3 },
   twin:    { name: 'Twin',    tint: [.8, .64, 1.1],     speck: [.82, .7, 1],    n: 2, fill: .14 },
@@ -152,12 +152,25 @@ async function start() {
         else { float r = dot(q, q); m = exp(-r * 3.4) * smoothstep(1., .6, r); solid = .5; }
         m *= vC.a; o = vec4(c * m, m * solid);
       }`],
-    ring: [`${COMMON}
-      layout(location=0) in vec2 aP; uniform vec4 uA; out vec2 vP; void main() { vP = aP * uA.z; gl_Position = place(uA.xy, vec3(aP, 0.), uA.z); }`,
-      `${FHEAD} in vec2 vP; uniform vec4 uA; uniform float uT; void main() {
-        float d = length(vP), v = 0.;
-        for (int i = 0; i < 3; i++) { float t = uT - float(i) * .34, k = clamp(t / 1.9, 0., 1.); if (t <= 0.) continue; float R = uA.z * .97 * (1. - pow(1. - k, 2.2)), w = 1.1 + 1.2 * k; v += (exp(-pow((d - R) / w, 2.)) + .16 * exp(-pow((d - R) / 11., 2.))) * pow(1. - k, 1.6) * (1. - .22 * float(i)); }
-        o = vec4(vec3(.68, .9, .87) * v * .62, 0.);
+    // Rain: the wings bead into droplets that hang for a moment, let go a few at a time, and splash on the ground
+    rain: [`${COMMON}
+      layout(location=0) in vec2 aP; layout(location=1) in vec4 aR; uniform vec4 uA, uB; uniform float uT, uUnit; out vec4 vC; out vec2 vS;
+      void main() {
+        float seed = aR.w, h1 = fract(seed * 7.31), h2 = fract(seed * 13.7), h3 = fract(seed * 29.1), e = 1. - exp(-uT * 2.6);
+        vec3 w = turn(fold(vec3(aP, 0.), uB.z), vec3(uB.xy, uA.w)); vec2 p = uA.xy + vec2(w.x, -w.y) * uA.z;
+        p += vec2(w.x * uA.z * .9 + aR.x * 64. * uUnit, (aR.y * 15. - 12.) * uUnit) * e;
+        float t = uT - .3 - 2.3 * h1, G = uView.y * 1.35, ground = max(p.y + 4., uView.y * (.925 + .065 * h3)), land = sqrt(2. * (ground - p.y) / G), v = G * clamp(t, 0., land), k = (t - land) / .5, size, a;
+        if (t < 0.) { size = (3.2 + 2.2 * h2) * uUnit; p.y += sin(uT * 5. + h2 * 6.) * uUnit; a = smoothstep(0., .25, uT) * .8; vS = vec2(0., 1.); }                  // a hanging bead
+        else if (k < 0.) { p.y += .5 * G * t * t; size = (5. + 30. * clamp(v / (uView.y * 1.1), 0., 1.) * (.7 + .5 * h2)) * uUnit; p.y -= size * .5; a = .5 + .4 * h2; vS = vec2(1., size); }      // a falling streak
+        else { p.y = ground; size = (7. + 20. * (1. - pow(1. - min(k, 1.), 2.))) * (.7 + .6 * h2) * uUnit; a = pow(max(0., 1. - k), 1.5) * .85; vS = vec2(2., size); }                         // a flat little splash
+        vC = vec4(mix(vec3(.68, .9, .87), vec3(.92, 1., .99), h2 * .5), a); gl_PointSize = max(2., size * uDpr); gl_Position = a > .004 ? vec4(p.x / uView.x * 2. - 1., 1. - p.y / uView.y * 2., 0., 1.) : vec4(2., 2., 2., 1.);
+      }`, `${FHEAD} in vec4 vC; in vec2 vS;
+      void main() {
+        vec2 q = (gl_PointCoord - .5) * 2.; float m;
+        if (vS.x < .5) m = smoothstep(1., .35, length(q));
+        else if (vS.x < 1.5) { float y = q.y * .5 + .5; m = smoothstep(1.5, .4, abs(q.x) * vS.y * .5) * y * y * smoothstep(1., .9, y); }
+        else { float d = length(vec2(q.x, q.y * 3.2)); m = smoothstep(2.4, .4, abs(d - .82) * vS.y * .5) * step(d, 1.); }
+        o = vec4(vC.rgb * vC.a * m, 0.);
       }`],
     flower: [`${COMMON}
       layout(location=0) in vec4 aP; layout(location=1) in vec4 uF; layout(location=2) in vec4 uPetal; uniform float uTime, uUnit; out vec4 vC;                                   // aP: part (0 stem, 1 bloom, 2 heart), x, y, seed · uF: x, height, growth, lean
@@ -199,7 +212,7 @@ async function start() {
         vec2 q = aP.xy; float bend = aP.z * aP.z / (uView.y * .5);
         q.x += (sin(uTime * .7 + aP.x * .006 + aP.w * .6) * .06 + sin(uTime * 1.7 + aP.x * .013) * .02) * bend;                          // breeze
         vec3 c = mix(vec3(.5, .62, .78), vec3(.55, .86, .84), aS.x) * (.3 + .06 * aS.x);
-        for (int i = 0; i < 8; i++) if (uLight[i].w > 0.) { float d = distance(q, uLight[i].xy) / uLight[i].z; c += mix(vec3(1., .66, .3), vec3(1., .82, .55), aS.x) * exp(-d * d * 3.2) * uLight[i].w * (.75 + .5 * aS.x); }
+        for (int i = 0; i < 8; i++) if (uLight[i].w != 0.) { float d = distance(q, uLight[i].xy) / uLight[i].z; c += (uLight[i].w < 0. ? vec3(.42, .82, .78) : mix(vec3(1., .66, .3), vec3(1., .82, .55), aS.x)) * exp(-d * d * 3.2) * abs(uLight[i].w) * (.75 + .5 * aS.x); }
         float dc = distance(q, uCur.xy) / uCur.z; c += vec3(.4, .55, .6) * exp(-dc * dc * 4.) * .5;
         c *= .8 + .2 * sin(uTime * (1. + aP.w) + aP.w * 40.);
         vC = vec4(c, 1.); gl_PointSize = aS.y * uDpr; gl_Position = vec4(q.x / uView.x * 2. - 1., 1. - q.y / uView.y * 2., 0., 1.);
@@ -227,7 +240,7 @@ async function start() {
   const MAX = 80, strip = [];
   for (let i = 0; i <= 28; i++) { const x = (i / 28 - .5) * SPAN; strip.push(x, SPAN / 2, x, -SPAN / 2); }
   const inst = new Float32Array(MAX * 16), instB = buf(inst, true), vWings = vao([[buf(new Float32Array(strip)), [2]], [instB, [4, 4, 4, 4], true]]);
-  const halo = new Float32Array(MAX * 8), haloB = buf(halo, true), quad = buf(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1])), vRing = vao([[quad, [2]]]), vHalo = vao([[quad, [2]], [haloB, [4, 4], true]]);
+  const halo = new Float32Array(MAX * 8), haloB = buf(halo, true), quad = buf(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1])), vHalo = vao([[quad, [2]], [haloB, [4, 4], true]]);
   const sd = [], S = v => (v / 512 - .5) * SPAN;
   for (let i = 0; i < SHARDS.t.length; i += 3) {
     const q = [0, 1, 2].map(k => { const j = SHARDS.t[i + k] * 2; return [S(SHARDS.p[j]), -S(SHARDS.p[j + 1])]; }), c = [0, 1].map(k => (q[0][k] + q[1][k] + q[2][k]) / 3), r = [R(-1, 1), R(-1, 1), R(-1, 1), Math.random()];
@@ -296,9 +309,9 @@ async function start() {
 
   // ---------- Butterflies ----------
   // What each kind leaves behind: seconds it lasts, seconds the wings take to go, [shape, how many]
-  const FX = { dust: [3.5, .14], crystal: [3, 0], bloom: [11, .2, 0, 30], leaf: [12, .16, 1, 24], snow: [14, .3, 2, 46], frost: [2.8, .12, 3, 60], ember: [2.6, 1.1, 4, 90], smoke: [4.8, 1.3, 5, 300], ripple: [2.8, .6], twin: [14, 14], nova: [14, .5], seed: [30, 0] };
+  const FX = { dust: [3.5, .14], crystal: [3, 0], bloom: [11, .2, 0, 30], leaf: [12, .16, 1, 24], snow: [14, .3, 2, 46], frost: [2.8, .12, 3, 60], ember: [2.6, 1.1, 4, 90], smoke: [4.8, 1.3, 5, 300], rain: [6, .35], twin: [14, 14], nova: [14, .5], seed: [30, 0] };
   const FOLLOWS = ['dust'];                                        // only Dust plays with the cursor
-  const GROWS = { bloom: { after: 2.2, petal: [1, .5, .7, 1] }, leaf: { after: 2.8, petal: [.26, .78, .36, .5], shape: 'fern' }, snow: { after: 4.2, petal: [.74, .87, 1, .52], shape: 'grass' }, sol: { petal: [1, .72, .2, .8] }, twin: { petal: [.62, .42, 1, 1] } };      // Bloom plants a flower where it falls, Leaf a fern, Snow a patch of frosted grass; Sol and Twin drop a seed. petal = colour, brightness
+  const GROWS = { bloom: { after: 2.2, petal: [1, .5, .7, 1] }, leaf: { after: 2.8, petal: [.26, .78, .36, .5], shape: 'fern' }, snow: { after: 4.2, petal: [.74, .87, 1, .52], shape: 'grass' }, rain: { after: 3.4, petal: [.3, .58, 1, 1.05] }, sol: { petal: [1, .72, .2, .8] }, twin: { petal: [.62, .42, 1, 1] } };      // Bloom plants a flower where it falls, Leaf a fern, Snow a patch of frosted grass, Rain a blue flower; Sol and Twin drop a seed. petal = colour, brightness
   const flock = [], fx = [], names = Object.keys(KINDS), common = names.filter(k => k !== 'nova');
   const base = () => clamp(Math.min(VW, VH) * .056, 34, 66);
   const hatch = (kind, first) => ({ kind, x: -999, y: 0, wait: 0, dir: 0, turn: 0, speed: 60, depth: kind === 'nova' ? 1.35 : R(.78, 1.5), phase: R(0, 6), wob: R(0, 6), T: R(0, 60), goal: [0, 0], goalT: 0, near: false, act: -1, hit: [0, 0], lit: 0, warm: 0, ice: 0, owed: 0, px: 0, py: 0, a: 0, rx: 0, ry: 0, head: 0, reach: 100, size: 50, fade: 0, rank: first ? 0 : Math.random() });
@@ -481,25 +494,26 @@ async function start() {
     if (tagged) { if ((tagT -= dt) <= 0 || tagged.fade < .5) { $('tag').classList.remove('on'); tagged = null; } else follow(); }
     cvs.style.cursor = under(mx, my) ? 'pointer' : '';
   }
+  const wetness = f => { const t = clamp((f.act - .9) / 1.2), o = clamp((6 - f.act) / 2.2); return t * t * (3 - 2 * t) * o * o * (3 - 2 * o); };      // how much a shower is freshening the plants under it
   const pack = b => {
     const K = KINDS[b.kind], k = K.tint, w = b.warm * .55, g = b.kind === 'sol' ? .5 + b.lit * 1.6 : b.warm * .5;
     return [[b.px, b.py, b.size / 2.2, b.head], [b.rx, b.ry, b.a, b.fade], [k[0] + (1.12 - k[0]) * w, k[1] + (.86 - k[1]) * w, k[2] + (.56 - k[2]) * w, g], [0, Math.max(K.rime || 0, clamp(b.ice * 2.5)), b.kind === 'nova' ? now * .07 % 1 : -1, K.fill || 0]];
   };
   const ADD = () => gl.blendFunc(gl.ONE, gl.ONE), OVER = () => gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-  let drawn = 0;
+  let drawn = 0, wasWet = false;
   function draw() {
     gl.viewport(0, 0, cvs.width, cvs.height); gl.clearColor(4 / 255, 5 / 255, 7 / 255, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); ADD();
     const here = flock.filter(b => b.fade > .02), sols = here.filter(b => b.kind === 'sol'), unit = clamp(Math.min(VW, VH) / 800, .72, 1.5), vm = Math.min(VW, VH); let u, i = 0;
     for (const f of fx) if (f.kind === 'nova') { u = use('stars'); gl.uniform4f(u.uA, f.px, f.py, 0, 0); gl.uniform1f(u.uT, f.act); gl.bindVertexArray(vStars); gl.drawArrays(gl.POINTS, 0, SN); }
     // Everything that lights up the plants: Sol, and Ember while it burns
-    const lamps = [...sols.map(b => [b.px, b.py, b.reach, (.28 + .95 * b.lit) * b.fade]), ...fx.filter(f => f.kind === 'ember').map(f => [f.px, f.py - 20, vm * .3, clamp(f.act * 2.5) * clamp(2.2 - f.act) * .8])].sort((a, b) => b[3] - a[3]).slice(0, 8);
+    const lamps = [...sols.map(b => [b.px, b.py, b.reach, (.28 + .95 * b.lit) * b.fade]), ...fx.filter(f => f.kind === 'ember').map(f => [f.px, f.py - 20, vm * .3, clamp(f.act * 2.5) * clamp(2.2 - f.act) * .8]), ...fx.filter(f => f.kind === 'rain').map(f => [f.px, VH * .85, vm * .3, -.8 * wetness(f)])].sort((a, b) => Math.abs(b[3]) - Math.abs(a[3])).slice(0, 8);
     lightU.fill(0); lamps.forEach((l, j) => lightU.set(l, j * 4));
     u = use('plants'); gl.uniform4fv(u.uLight, lightU); gl.uniform3f(u.uCur, mx, my, vm * .2); gl.bindVertexArray(vPlants); gl.drawArrays(gl.POINTS, 0, plantN);
-    const plotDirty = flowers.length !== drawn || flowers.some(f => f.old || f.g < .998); drawn = flowers.length;       // only re-sent while something is growing or going
+    const plotDirty = flowers.length !== drawn || flowers.some(f => f.old || f.g < .998) || fx.some(f => f.kind === 'rain') || wasWet; const showers = fx.filter(f => f.kind === 'rain').map(f => [f.px, wetness(f)]); wasWet = showers.length > 0; drawn = flowers.length;       // only re-sent while something is growing or going
     for (const [shape, prog, v, n] of [['grass', 'fern', vGrass, gs.length / 8], ['fern', 'fern', vFern, fe.length / 8], [undefined, 'flower', vFlower, fl.length / 4]]) {
       const set = flowers.filter(f => f.shape === shape); if (!set.length) continue;
       // light adds up, so a crowded bed is drawn a little fainter and never burns out to white
-      if (plotDirty) { const d = new Float32Array(set.length * 8), crowd = set.reduce((t, f) => t + clamp(f.g), 0) * 45 / VW, dim = Math.pow(Math.max(1, crowd), shape === 'fern' ? -.35 : -.75); set.forEach((f, k) => d.set([f.x, f.h, Math.max(0, f.g), f.lean, f.petal[0], f.petal[1], f.petal[2], f.petal[3] * dim], k * 8)); gl.bindBuffer(gl.ARRAY_BUFFER, plot[shape]); gl.bufferData(gl.ARRAY_BUFFER, d, gl.DYNAMIC_DRAW); }
+      if (plotDirty) { const d = new Float32Array(set.length * 8), crowd = set.reduce((t, f) => t + clamp(f.g), 0) * 45 / VW, dim = Math.pow(Math.max(1, crowd), shape === 'fern' ? -.35 : -.75); set.forEach((f, k) => { let wet = 0; for (const [x, w] of showers) { const q = (f.x - x) / (vm * .2); wet += w * Math.exp(-q * q); } wet = Math.min(1, wet); d.set([f.x, f.h * (1 + .1 * wet), Math.max(0, f.g), f.lean * (1 - .4 * wet), f.petal[0], f.petal[1], f.petal[2], f.petal[3] * dim * (1 + .8 * wet)], k * 8); }); gl.bindBuffer(gl.ARRAY_BUFFER, plot[shape]); gl.bufferData(gl.ARRAY_BUFFER, d, gl.DYNAMIC_DRAW); }
       u = use(prog); if (u.uUnit) gl.uniform1f(u.uUnit, unit); gl.bindVertexArray(v); gl.drawArraysInstanced(gl.POINTS, 0, n, set.length);
     }
     const glow = (x, y, r, a, c) => halo.set([x, y, r, a, c[0], c[1], c[2], 0], i++ * 8);
@@ -510,7 +524,6 @@ async function start() {
     use('halo'); gl.bindBuffer(gl.ARRAY_BUFFER, haloB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, halo, 0, i * 8); gl.bindVertexArray(vHalo); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, i);
     if (tDirty) { gl.bindBuffer(gl.ARRAY_BUFFER, trB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, tr); tDirty = false; }
     use('trail'); gl.bindVertexArray(vTrail); gl.drawArrays(gl.POINTS, 0, TN);
-    for (const f of fx) if (f.kind === 'ripple') { u = use('ring'); gl.uniform4f(u.uA, f.px, f.py, vm * .23, 0); gl.uniform1f(u.uT, f.act); gl.bindVertexArray(vRing); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
     // Wings: every whole butterfly, and those on their way out, in a single call
     OVER(); i = 0;
     for (const f of fx) { const go = FX[f.kind][1]; if (!go || f.act > go || i >= MAX) continue; const p = pack(f), k = f.act / go; if (f.kind === 'ember') p[3][0] = Math.max(.001, k); else if (f.kind === 'smoke') p[3][0] = -Math.max(.001, k); else if (!f.side) p[1][3] *= 1 - k; inst.set(p.flat(), i++ * 16); }
@@ -520,7 +533,9 @@ async function start() {
     for (const b of [...here, ...fx]) if (b.kind === 'crystal') { const p = pack(b); if (b.ice > 0) p[2] = [.9, 1.05, 1.2, .8]; gl.uniform4fv(u.uA, p[0]); gl.uniform4fv(u.uB, p[1]); gl.uniform4fv(u.uC, p[2]); gl.uniform2fv(u.uHit, b.hit); gl.uniform1f(u.uT, b.act); gl.drawArrays(gl.TRIANGLES, 0, SHARDS.t.length); }
     u = use('bits'); gl.uniform1f(u.uUnit, unit); gl.bindVertexArray(vDust);
     for (const f of fx) { const [, , shape, n] = FX[f.kind]; if (n === undefined) continue; const p = pack(f); gl.uniform1i(u.uKind, shape); gl.uniform4fv(u.uA, p[0]); gl.uniform4fv(u.uB, p[1]); gl.uniform1f(u.uT, f.act); gl.drawArrays(gl.POINTS, 0, level > 1 ? Math.ceil(n * .6) : n); }
-    ADD(); u = use('dust'); gl.bindVertexArray(vDust);
+    ADD(); u = use('rain'); gl.uniform1f(u.uUnit, unit); gl.bindVertexArray(vDust);
+    for (const f of fx) if (f.kind === 'rain') { const p = pack(f); gl.uniform4fv(u.uA, p[0]); gl.uniform4fv(u.uB, p[1]); gl.uniform1f(u.uT, f.act); gl.drawArrays(gl.POINTS, 0, level > 1 ? 100 : 170); }
+    u = use('dust');
     for (const f of fx) if (f.kind === 'dust') { const p = pack(f); gl.uniform4fv(u.uA, p[0]); gl.uniform4fv(u.uB, p[1]); gl.uniform3f(u.uHit, f.hit[0], f.hit[1], 0); gl.uniform1f(u.uT, f.act); gl.drawArrays(gl.POINTS, 0, level > 1 ? DN >> 1 : DN); }
   }
   /*TEST*/
