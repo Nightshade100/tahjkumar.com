@@ -3,7 +3,7 @@ import SHARDS from './shards.json';
 
 // tint = wings, speck = trail and name colour, n = how many on a computer, fill = how solid the wings look, glow = [colour, strength]
 const KINDS = {
-  dust:    { name: 'Dust',    tint: [1, 1, 1],          speck: [.62, .93, .9],  n: 4 },
+  dust:    { name: 'Dust',    tint: [1, 1, 1],          speck: [.62, .93, .9],  n: 2 },
   crystal: { name: 'Crystal', tint: [.8, .93, 1.06],    speck: [.75, .88, 1],   n: 2 },
   sol:     { name: 'Sol',     tint: [1.1, .8, .42],     speck: [1, .72, .32],   n: 2 },
   bloom:   { name: 'Bloom',   tint: [1.08, .62, .8],    speck: [1, .62, .78],   n: 2, fill: .15 },
@@ -286,7 +286,7 @@ async function start() {
   // Everyone arrives from the left or right edge: a trickle when the page opens, then one for each that is popped
   function arrive(b) {
     const right = Math.random() < .5; b.size = base() * b.depth; b.x = b.px = right ? VW + b.size : -b.size; b.y = b.py = R(.12, .72) * VH;
-    b.dir = (right ? Math.PI : 0) + R(-.45, .45); b.turn = 0; b.speed = 110; b.fade = 1; b.act = -1; b.lit = b.warm = b.owed = b.ice = 0; b.near = b.chase = false;
+    b.dir = (right ? Math.PI : 0) + R(-.45, .45); b.turn = 0; b.speed = 110; b.fade = 1; b.act = -1; b.lit = b.warm = b.owed = b.ice = 0; b.visit = NOVA_STAY; b.leave = 0; b.near = b.chase = false;
   }
   [...flock].sort(() => Math.random() - .5).forEach((b, i) => { b.wait = 1 + i * (small ? .75 : .42) + R(0, .5); });
   flock.sort((a, b) => a.depth - b.depth);                          // small (far) ones behind
@@ -294,11 +294,12 @@ async function start() {
   const xy = e => { mx = e.clientX; my = e.clientY; }, gone = () => { mx = my = -9999; };
   addEventListener('pointermove', xy); document.documentElement.addEventListener('pointerleave', gone); addEventListener('blur', gone); addEventListener('pointercancel', gone);
   addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') gone(); });
-  const under = (x, y) => { let best = null, bd = 1e9; for (const b of flock) { if (b.act >= 0 || b.fade < .5) continue; const d = Math.hypot(x - b.px, y - b.py) - b.size * .25; if (d < Math.max(24, b.size * .4) && d < bd) { bd = d; best = b; } } return best; };
+  const under = (x, y) => { let best = null, bd = 1e9; for (const b of [...flock, ...fx]) { if (b.side ? b.gen >= SPLITS || b.act < .3 || b.act > 90 : b.act >= 0 || b.fade < .5) continue; const d = Math.hypot(x - b.px, y - b.py) - b.size * .25; if (d < Math.max(24, b.size * .4) && d < bd) { bd = d; best = b; } } return best; };
   cvs.addEventListener('pointerdown', e => {
     xy(e); const b = under(mx, my); if (!b) return;
     if (e.button === 1) { if (seen.includes(b.kind)) label(b); return; }      // middle click: name one they have already found
     if (e.button !== 0) return;
+    if (b.side) { split(b); return; }                                // one of Twin's halves: doesn't add to the tally
     const k = b.size / 2.2, dx = (mx - b.px) / k, dy = -(my - b.py) / k, h = b.head, c = Math.cos(-h), s = Math.sin(-h);
     b.hit = b.kind === 'dust' ? [(c * dx - s * dy) * .6, (s * dx + c * dy) * .6] : [dx * .6, dy * .6];
     if (b.kind === 'sol') b.act = 0; else pop(b);
@@ -312,12 +313,18 @@ async function start() {
     const t = $('tag'), w = t.offsetWidth / 2 + 8, up = tagged.size * .62 + 10, below = tagged.py - up - 34 < 0;
     t.style.transform = `translate(${clamp(tagged.px, w, VW - w).toFixed(1)}px, ${(below ? tagged.py + up : tagged.py - up).toFixed(1)}px) translate(-50%, ${below ? '0' : '-100%'})`;
   }
+  // Twin becomes two smaller ones, which part ways and leave by opposite sides. Catch those on their way out and they split too, twice more
+  const SPLITS = 3;
+  function split(b) {
+    const gen = (b.gen || 0) + 1, was = b.scale || 1;
+    for (const side of [-1, 1]) fx.push({ ...b, act: 0, side, gen, was, scale: was * .74, x: b.px, y: b.py, phase: b.phase + (side > 0 ? .5 : 0), wob: R(0, 6) });
+    for (let k = 0; k < 34 - gen * 6; k++) { const a = R(0, 6.2832), v = R(14, 74); tr.set([b.px + R(-8, 8), b.py + R(-8, 8), Math.cos(a) * v, Math.sin(a) * v, ...(k % 3 ? KINDS.twin.speck : [.95, .95, 1]), now + R(0, .12)], ti++ % TN * 8); } tDirty = true;
+    if (b.side) b.act = 99;
+  }
   function pop(b) {                                                 // the effect stays behind; the butterfly itself is gone, and a new one is on its way
-    if (b.kind === 'twin') {                                         // becomes two smaller ones, which part ways and leave by opposite sides
-      for (const side of [-1, 1]) fx.push({ ...b, act: 0, side, dir: b.dir, speed: b.speed, phase: b.phase + (side > 0 ? .5 : 0), wob: R(0, 6) });
-      for (let k = 0; k < 34; k++) { const a = R(0, 6.2832), v = R(14, 74); tr.set([b.px + R(-8, 8), b.py + R(-8, 8), Math.cos(a) * v, Math.sin(a) * v, ...(k % 3 ? KINDS.twin.speck : [.95, .95, 1]), now + R(0, .12)], ti++ % TN * 8); } tDirty = true;
+    if (b.kind === 'twin') { split(b);
     } else fx.push({ ...b, act: 0, seedling: false });
-    b.fade = 0; b.wait = b.kind === 'nova' ? 30 : R(3, 6);
+    b.fade = 0; b.wait = b.kind === 'nova' ? NOVA_GAP() : R(3, 6);
     if (b.kind === 'frost') for (const o of flock) if (o !== b && o.fade > .5 && Math.hypot(o.px - b.px, o.py - b.py) < Math.min(VW, VH) * .27) o.ice = R(3.6, 4.6);
   }
   function steer(b, dt, lights, chasers) {
@@ -334,6 +341,7 @@ async function start() {
       }
       b.near = true; const gx = clamp(tx + b.goal[0], 30, VW - 30), gy = clamp(ty + b.goal[1], 30, VH - 30); want = wrap(Math.atan2(gy - b.y, gx - b.x) - b.dir) * 4.5 + drift * .5; agility = 5.2; pace = mine ? clamp(VW * .1, 70, 190) * (reduced ? .4 : 1) / pace0 * (1.15 + .25 * Math.sin(b.T * 2.3 + b.wob)) : 1.2;
     } else {
+      if (b.leave) { b.near = false; b.turn += (clamp(wrap((b.leave > 0 ? 0 : Math.PI) - b.dir) * 3 + drift * .6, -3, 3) - b.turn) * Math.min(1, dt * 7); b.dir += b.turn * dt; b.speed += (pace0 * 1.25 - b.speed) * Math.min(1, dt * 3); b.x += Math.cos(b.dir) * b.speed * dt; b.y += Math.sin(b.dir) * b.speed * dt; return; }
       b.near = false; const m = Math.min(VW, VH) * .14, low = VH * .8, out = Math.max(m - b.x, b.x - (VW - m), m - b.y, b.y - low, 0) / m;
       want = drift + wrap(Math.atan2(VH * .42 - b.y, VW / 2 - b.x) - b.dir) * 4 * Math.min(1, out); agility = 2.8; pace = 1 + .18 * Math.sin(b.T * 1.6 + b.wob);
       if (b.lit > .3) { const low = clamp((VH * .72 - b.y) / (VH * .2), -1, 1); want += wrap(Math.atan2(low, Math.cos(b.dir) < 0 ? -.8 : .8) - b.dir) * 2.6 * b.lit; }      // a lit Sol dips down to the flowers
@@ -346,14 +354,27 @@ async function start() {
   // ---------- Finding them ----------
   const $ = id => document.getElementById(id), KEY = 'garden-found'; let seen = [], toastT = 0;
   try { seen = JSON.parse(localStorage.getItem(KEY) || '[]').filter(k => KINDS[k]); } catch {}
-  const rare = () => { if (common.every(k => seen.includes(k)) && !flock.some(b => b.kind === 'nova')) { const n = hatch('nova', true); n.wait = 6; flock.push(n); } };
+  // Nova only visits once the other eleven are found: every 4 to 8 minutes, for about 25 seconds, then it flies off
+  const NOVA_GAP = () => R(240, 480), NOVA_STAY = 25;
+  const rare = soon => { if (common.every(k => seen.includes(k)) && !flock.some(b => b.kind === 'nova')) { const n = hatch('nova', true); n.wait = soon ? R(60, 120) : R(120, 300); flock.push(n); } };
   rare();
-  const tally = () => { $('count').textContent = `${seen.length}/${TOTAL}`; };
+  let caught = {}; try { caught = JSON.parse(localStorage.getItem('garden-caught') || '{}') || {}; } catch {}
+  for (const k of names) caught[k] = seen.includes(k) ? Math.max(1, caught[k] | 0) : 0;
+  const rows = {}; for (const k of names) { const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('span'); li.append(a, b); $('list').append(li); rows[k] = [li, a, b]; }
+  function tally() {                                                // the count in the corner, and the list behind it
+    $('count').textContent = `${seen.length}/${TOTAL}`; $('count').setAttribute('aria-label', `${seen.length} of ${TOTAL} butterflies found. Show the list`);
+    for (const k of names) { const on = seen.includes(k), [li, a, b] = rows[k]; li.className = on ? 'on' : ''; li.style.setProperty('--c', `rgb(${KINDS[k].speck.map(v => v * 255 | 0)})`); a.textContent = on ? KINDS[k].name : '???'; b.textContent = on ? caught[k].toLocaleString() : '–'; }
+  }
   tally();
+  const menu = on => { $('menu').classList.toggle('on', on); $('count').setAttribute('aria-expanded', on); };
+  $('count').addEventListener('click', () => menu(!$('menu').classList.contains('on')));
+  addEventListener('keydown', e => { if (e.key === 'Escape') menu(false); });
+  addEventListener('pointerdown', e => { if (!e.target.closest('#menu, #count')) menu(false); });
   function found(kind) {                                            // first time only: "You found Sol" at the top, the tally at the bottom
-    $('hint').classList.add('off'); if (seen.includes(kind)) return;
+    $('hint').classList.add('off'); caught[kind]++; try { localStorage.setItem('garden-caught', JSON.stringify(caught)); } catch {}
+    if (seen.includes(kind)) { tally(); return; }
     seen.push(kind); try { localStorage.setItem(KEY, JSON.stringify(seen)); } catch {}
-    rare(); const k = KINDS[kind], pops = [$('you'), $('found')]; tally();
+    rare(true); const k = KINDS[kind], pops = [$('you'), $('found')]; tally();
     $('kind').textContent = k.name; $('kind').style.color = `rgb(${k.speck.map(v => v * 255 | 0)})`;
     $('found').textContent = `${seen.length}/${TOTAL} butterflies found`;
     pops.forEach(p => p.classList.add('on')); clearTimeout(toastT); toastT = setTimeout(() => pops.forEach(p => p.classList.remove('on')), 4200);
@@ -379,7 +400,7 @@ async function start() {
         f.act += dt; f.T += dt; const q = clamp(f.act / .55), away = f.side > 0 ? 0 : Math.PI, lift = -.55 * f.side * Math.exp(-f.act * .9);      // peel apart upwards, then level out
         const want = wrap(away + lift - f.dir) * 5 + Math.sin(f.T * 2.3 + f.wob) * 1.1; f.turn += (clamp(want, -7, 7) - f.turn) * Math.min(1, dt * 9); f.dir += f.turn * dt;
         f.speed += (clamp(VW * .15, 120, 230) * (reduced ? .6 : 1) - f.speed) * Math.min(1, dt * 2.4); f.x += Math.cos(f.dir) * f.speed * dt; f.y += Math.sin(f.dir) * f.speed * dt;
-        f.phase += dt * (15 - 4 * q); f.size = base() * f.depth * (1 - .36 * q * q * (3 - 2 * q)); f.px = f.x; f.py = f.y - Math.sin(f.phase - .8) * f.size * .06; f.head = -f.dir - Math.PI / 2;
+        f.phase += dt * (15 - 4 * q); f.size = base() * f.depth * (f.was + (f.scale - f.was) * q * q * (3 - 2 * q)); f.px = f.x; f.py = f.y - Math.sin(f.phase - .8) * f.size * .06; f.head = -f.dir - Math.PI / 2;
         f.a = .42 + .62 * Math.sin(f.phase); f.rx = .35; f.ry = f.turn * .1; f.owed += f.speed * dt * .12;
         while (f.owed >= 1) { f.owed--; tr.set([f.px + R(-.2, .2) * f.size, f.py + R(-.2, .2) * f.size, Math.cos(f.dir) * R(2, 26), Math.sin(f.dir) * R(2, 26) + 5, ...KINDS.twin.speck, now], ti++ % TN * 8); tDirty = true; }
         if (f.px < -f.size || f.px > VW + f.size) f.act = 99;
@@ -397,6 +418,10 @@ async function start() {
       if (!stay) { b.fade -= dt; if (b.fade <= 0) { b.fade = 0; b.wait = 1; return; } }
       b.size = base() * b.depth; b.reach = Math.min(VW, VH) * (.13 + .3 * b.lit);
       steer(b, dt, lights, chasers);
+      if (b.kind === 'nova' && b.ice <= 0) {
+        if (!b.leave && (b.visit -= dt) <= 0) b.leave = b.x > VW / 2 ? 1 : -1;
+        if (b.leave && (b.x < -b.size || b.x > VW + b.size)) { b.fade = 0; b.wait = NOVA_GAP(); return; }
+      }
       if (b.ice > 0) b.ice -= dt;
       b.phase += dt * (9 + 3.5 * Math.sin(b.T * .8 + b.wob) + (b.near ? 2.5 : 0)) * (reduced ? .4 : 1) * (b.ice > 0 ? 0 : 1);
       b.px = b.x; b.py = b.y - Math.sin(b.phase - .8) * b.size * .06; b.head = -b.dir - Math.PI / 2; b.a = .42 + .62 * Math.sin(b.phase);
