@@ -154,22 +154,26 @@ async function start() {
       }`],
     // Rain: the wings bead into droplets that hang for a moment, let go a few at a time, and splash on the ground
     rain: [`${COMMON}
-      layout(location=0) in vec2 aP; layout(location=1) in vec4 aR; uniform vec4 uA, uB; uniform float uT, uUnit; out vec4 vC; out vec2 vS;
+      layout(location=0) in vec2 aP; layout(location=1) in vec4 aR; uniform vec4 uA, uB; uniform float uT, uUnit; out vec4 vC; out vec3 vS;
       void main() {
         float seed = aR.w, h1 = fract(seed * 7.31), h2 = fract(seed * 13.7), h3 = fract(seed * 29.1), e = 1. - exp(-uT * 2.6);
         vec3 w = turn(fold(vec3(aP, 0.), uB.z), vec3(uB.xy, uA.w)); vec2 p = uA.xy + vec2(w.x, -w.y) * uA.z;
         p += vec2(w.x * uA.z * .9 + aR.x * 64. * uUnit, (aR.y * 15. - 12.) * uUnit) * e;
-        float t = uT - .3 - 2.3 * h1, G = uView.y * 1.35, ground = max(p.y + 4., uView.y * (.925 + .065 * h3)), land = sqrt(2. * (ground - p.y) / G), v = G * clamp(t, 0., land), k = (t - land) / .5, size, a;
-        if (t < 0.) { size = (3.2 + 2.2 * h2) * uUnit; p.y += sin(uT * 5. + h2 * 6.) * uUnit; a = smoothstep(0., .25, uT) * .8; vS = vec2(0., 1.); }                  // a hanging bead
-        else if (k < 0.) { p.y += .5 * G * t * t; size = (5. + 30. * clamp(v / (uView.y * 1.1), 0., 1.) * (.7 + .5 * h2)) * uUnit; p.y -= size * .5; a = .5 + .4 * h2; vS = vec2(1., size); }      // a falling streak
-        else { p.y = ground; size = (7. + 20. * (1. - pow(1. - min(k, 1.), 2.))) * (.7 + .6 * h2) * uUnit; a = pow(max(0., 1. - k), 1.5) * .85; vS = vec2(2., size); }                         // a flat little splash
+        float t = uT - .3 - 2.3 * h1, G = uView.y * 1.35, ground = max(p.y + 4., uView.y * (.925 + .065 * h3)), land = sqrt(2. * (ground - p.y) / G), v = G * clamp(t, 0., land), k = (t - land) / .42, size, a;
+        if (t < 0.) { size = (3.2 + 2.2 * h2) * uUnit; p.y += sin(uT * 5. + h2 * 6.) * uUnit; a = smoothstep(0., .25, uT) * .8; vS = vec3(0., 1., 0.); }                  // a hanging bead
+        else if (k < 0.) { p.y += .5 * G * t * t; size = (5. + 30. * clamp(v / (uView.y * 1.1), 0., 1.) * (.7 + .5 * h2)) * uUnit; p.y -= size * .5; a = .5 + .4 * h2; vS = vec3(1., size, 0.); }      // a falling streak
+        else { size = (15. + 11. * h2) * uUnit; p.y = ground - size * .5; a = (1. - smoothstep(.55, 1., k)) * .9; vS = vec3(2. + min(k, .999), size, h3); }                         // lands: a few tiny drops hop up and fall back
         vC = vec4(mix(vec3(.68, .9, .87), vec3(.92, 1., .99), h2 * .5), a); gl_PointSize = max(2., size * uDpr); gl_Position = a > .004 ? vec4(p.x / uView.x * 2. - 1., 1. - p.y / uView.y * 2., 0., 1.) : vec4(2., 2., 2., 1.);
-      }`, `${FHEAD} in vec4 vC; in vec2 vS;
+      }`, `${FHEAD} in vec4 vC; in vec3 vS;
       void main() {
         vec2 q = (gl_PointCoord - .5) * 2.; float m;
         if (vS.x < .5) m = smoothstep(1., .35, length(q));
         else if (vS.x < 1.5) { float y = q.y * .5 + .5; m = smoothstep(1.5, .4, abs(q.x) * vS.y * .5) * y * y * smoothstep(1., .9, y); }
-        else { float d = length(vec2(q.x, q.y * 3.2)); m = smoothstep(2.4, .4, abs(d - .82) * vS.y * .5) * step(d, 1.); }
+        else {
+          float k = vS.x - 2.; m = 0.;
+          for (int i = 0; i < 4; i++) { float n = fract(vS.z * 9.7 + float(i) * .618), side = (float(i) - 1.5) / 1.5; vec2 at = vec2(side * (.35 + .5 * n) * k, .9 - (1.1 + 1.9 * n) * 2. * k * (1. - k) * (1.15 - .4 * abs(side))); m += smoothstep(1.5, .3, length(q - at) * vS.y * .5) * step(at.y, .95); }
+          m = min(m, 1.);
+        }
         o = vec4(vC.rgb * vC.a * m, 0.);
       }`],
     flower: [`${COMMON}
