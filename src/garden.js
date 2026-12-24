@@ -1,5 +1,6 @@
 // Butterfly garden. Plain WebGL, no libraries: every resting butterfly is drawn in one go, effects are worked out on the graphics card.
 import SHARDS from './shards.json';
+import { sound, soundButton, soundLink } from './sound.js';
 
 // tint = wings, speck = trail and name colour, n = how many on a computer, fill = how solid the wings look, glow = [colour, strength]
 const KINDS = {
@@ -412,14 +413,16 @@ async function start() {
   cvs.addEventListener('pointerdown', e => {
     xy(e); if (net.on && e.button === 0) { netDown(e); return; }
     const b = under(mx, my); if (!b) return;
-    if (e.button === 1) { if (seen.includes(b.kind)) label(b); return; }      // middle click: name one they have already found
+    if (e.button === 1) { if (seen.includes(b.kind)) { label(b); sound('label'); } return; }      // middle click: name one they have already found
     if (e.button === 0) touch(b);
   });
+  const side = b => b.px / VW * 2 - 1;                              // sounds come from where the butterfly is
   function touch(b) {
-    if (b.side) { split(b); return; }                                // one of Twin's halves: doesn't add to the tally
+    if (b.side) { sound('twin', { gen: b.gen, pan: side(b) }); split(b); return; }                                // one of Twin's halves: doesn't add to the tally
     const k = b.size / 2.2, dx = (mx - b.px) / k, dy = -(my - b.py) / k, h = b.head, c = Math.cos(-h), s = Math.sin(-h);
     b.hit = b.kind === 'dust' ? [(c * dx - s * dy) * .6, (s * dx + c * dy) * .6] : [dx * .6, dy * .6];
     if (b.kind === 'sol' || b.kind === 'twin') dropSeed(b);            // Twin's halves never reach here, so only its first click drops one
+    sound(b.kind, { pan: side(b) });
     if (b.kind === 'sol') b.act = 0; else pop(b);
     found(b.kind);
   }
@@ -437,7 +440,7 @@ async function start() {
   }
   function netUp(e, cancel) {
     const d = net.down; if (!d || e.pointerId !== d.id) return; net.down = null;
-    if (d.moved || cancel) { if (net.hold && net.hold.mode === 'net') { if (net.hold.list.length) { net.hold.mode = 'bunch'; net.hold.t = 7; net.hold.riding = false; } else net.hold = null; } return; }
+    if (d.moved || cancel) { if (net.hold && net.hold.mode === 'net') { if (net.hold.list.length) { net.hold.mode = 'bunch'; net.hold.t = 7; net.hold.riding = false; sound('drop'); } else net.hold = null; } return; }
     if (near(e.clientX, e.clientY)) popBunch(); else { const b = under(e.clientX, e.clientY); if (b) touch(b); }
   }
   function popBunch() {                                             // one after another from the middle, bursting outwards so that what they grow is spread along the ground
@@ -447,7 +450,7 @@ async function start() {
   function burst({ b, a }) {
     b.net = null; b.tuck = 0; b.size = base() * b.depth; b.hit = [0, 0]; b.dir = a; b.speed = Math.min(VW, VH) * R(.45, 1.1); const x = clamp(b.px + Math.cos(a) * b.speed / 3.5, 30, VW - 30);
     if (b.kind === 'sol' || b.kind === 'twin') dropSeed(b, { spot: room(x) });
-    if (b.kind === 'sol') b.act = 0; else pop(b); found(b.kind);
+    sound(b.kind, { pan: side(b), vol: .6 }); if (b.kind === 'sol') b.act = 0; else pop(b); found(b.kind);
   }
   addEventListener('pointermove', e => { if (!net.on || (net.down && e.pointerId !== net.down.id)) return; net.tx = e.clientX; net.ty = e.clientY - lift(e); const d = net.down; if (d && !d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 7) { d.moved = true; if (net.hold && !near(d.x, d.y)) letGo(); if (net.hold) net.hold.mode = 'net'; else net.hold = { x: net.x, y: net.y, list: [], mode: 'net', t: 0 }; } });
   addEventListener('pointerup', e => netUp(e)); addEventListener('pointercancel', e => netUp(e, true));
@@ -460,7 +463,7 @@ async function start() {
     if (h && h.mode === 'net') {
       const hx = h.x, hy = h.y; h.x = net.x + r * (.36 + net.sx * .34); h.y = net.y + r * (.52 + net.sy * .34);
       if (!h.riding) { h.riding = true; for (const b of h.list) { b.ox += hx - h.x; b.oy += hy - h.y; } }            // picked up again: no jump
-      if (dragging) for (const b of flock) if (!b.net && b.fade > .5 && swept(b.px - r * .15, b.py - r * .2) < r * 1.08 + b.size * .12) { b.net = h; b.slot = h.n = (h.n || 0) + 1; b.ox = b.x - h.x; b.oy = b.y - h.y; b.leave = 0; b.rush = false; h.list.push(b); }
+      if (dragging) for (const b of flock) if (!b.net && b.fade > .5 && swept(b.px - r * .15, b.py - r * .2) < r * 1.08 + b.size * .12) { b.net = h; b.slot = h.n = (h.n || 0) + 1; b.ox = b.x - h.x; b.oy = b.y - h.y; b.leave = 0; b.rush = false; h.list.push(b); sound('scoop', { i: h.n - 1, pan: side(b) }); }
     } else if (h && !net.queue.length && (h.t -= dt) <= 0) letGo();             // left alone: they all fly off
     if (net.queue.length) { for (const q of net.queue) q.t -= dt; while (net.queue.length && net.queue[0].t <= 0) burst(net.queue.shift()); if (!net.queue.length) net.hold = null; }
   }
@@ -497,15 +500,16 @@ async function start() {
     return x;
   }
   // Each kind keeps its own spacing. A new one looks for a gap close by; if there is none, the nearest of its kind grows a little taller and comes to the front instead
-  const ROOM = { grass: 108, clock: 60, plume: 60, sapling: 54, torch: 40, flower: 26 }, family = f => f.shape.startsWith('sapling') ? 'sapling' : f.shape;
+  const ROOM = { grass: 62, clock: 34, plume: 34, sapling: 32, torch: 22, flower: 16 }, family = f => f.shape.startsWith('sapling') ? 'sapling' : f.shape;
+  const feed = (q, by) => { q.goal = Math.max(q.goal, Math.min(q.goal * by, q.top, VH * .55)); };                                      // rain and pollen make a plant a little taller for good, up to a limit
   function plant(o) {
     const kin = flowers.filter(q => !q.old && family(q) === family(o)), wide = (ROOM[family(o)] || 0) * clamp(VH / 800, .8, 1.4), free = x => Math.min(1e4, ...kin.map(q => Math.abs(q.x - x)));
     let x = o.x; for (let k = 1; k <= 24 && free(x) < wide; k++) x = clamp(o.x + (k % 2 ? 1 : -1) * k * wide * .11, 24, VW - 24);
     if (free(x) < wide) {
-      if (family(o) !== 'flower') { const q = kin.sort((a, b) => Math.abs(a.x - o.x) - Math.abs(b.x - o.x))[0]; q.top = q.top || q.h * 1.35; q.goal = Math.min(q.top, (q.goal || q.h) * 1.1); flowers.push(...flowers.splice(flowers.indexOf(q), 1)); return; }
+      if (family(o) !== 'flower') { const q = kin.sort((a, b) => Math.abs(a.x - o.x) - Math.abs(b.x - o.x))[0]; feed(q, 1.1); flowers.push(...flowers.splice(flowers.indexOf(q), 1)); return; }
       x = o.x;
     }
-    flowers.push({ ...o, x, goal: o.h, top: o.h * 1.35, back: 0 });
+    flowers.push({ ...o, x, goal: o.h, top: o.h * (o.shape === 'star' ? 1.25 : 1.6), back: 0 });
   }
   function sprout(kind, x) {
     const G = GROWS[kind], h = VH * R(...(G.tall || [.17, .3])); plant({ x, h, full: h, lean: R(-.2, .2), g: 0, petal: G.petal, shape: Array.isArray(G.shape) ? G.shape[Math.random() * G.shape.length | 0] : G.shape || 'flower', scale: G.scale || 1, pace: G.pace || 1.1, tune: R(0, 1) });
@@ -560,7 +564,7 @@ async function start() {
   try { seen = JSON.parse(sessionStorage.getItem(KEY) || '[]').filter(k => KINDS[k]); } catch {}
   // Nova only visits once the other eleven are found: every 4 to 8 minutes, for about 25 seconds, then it flies off
   const NOVA_GAP = () => R(240, 480), NOVA_STAY = 25;
-  const rare = soon => { if (common.every(k => seen.includes(k))) $('net').classList.add('on'); if (common.every(k => seen.includes(k)) && !flock.some(b => b.kind === 'nova')) { const n = hatch('nova', true); n.wait = soon ? R(60, 120) : R(120, 300); flock.push(n); } };
+  const rare = soon => { if (common.every(k => seen.includes(k)) && !$('net').classList.contains('on')) { $('net').classList.add('on'); if (soon) setTimeout(() => sound('unlock'), 900); } if (common.every(k => seen.includes(k)) && !flock.some(b => b.kind === 'nova')) { const n = hatch('nova', true); n.wait = soon ? R(60, 120) : R(120, 300); flock.push(n); } };
   rare();
   let caught = {}; try { caught = JSON.parse(sessionStorage.getItem('garden-caught') || '{}') || {}; } catch {}
   for (const k of names) caught[k] = seen.includes(k) ? Math.max(1, caught[k] | 0) : 0;
@@ -572,11 +576,12 @@ async function start() {
   tally();
   const menu = on => { $('menu').classList.toggle('on', on); $('count').setAttribute('aria-expanded', on); };
   const sure = on => { $('sure').classList.toggle('on', on); $('clear').setAttribute('aria-expanded', on); };       // the bin asks before it clears anything
-  $('count').addEventListener('click', () => { sure(false); menu(!$('menu').classList.contains('on')); });
-  $('clear').addEventListener('click', () => { menu(false); sure(!$('sure').classList.contains('on')); });
-  $('no').addEventListener('click', () => sure(false)); $('yes').addEventListener('click', () => { if (!$('sure').classList.contains('on')) return; sure(false); clearGarden(); });
+  $('count').addEventListener('click', () => { const on = !$('menu').classList.contains('on'); sound(on ? 'open' : 'close'); sure(false); menu(on); });
+  $('clear').addEventListener('click', () => { const on = !$('sure').classList.contains('on'); sound(on ? 'tap' : 'cancel'); menu(false); sure(on); });
+  $('no').addEventListener('click', () => { sound('cancel'); sure(false); }); $('yes').addEventListener('click', () => { if (!$('sure').classList.contains('on')) return; sound('clear'); sure(false); clearGarden(); });
   if (matchMedia('(hover: none)').matches) $('how').textContent = 'tap';
-  $('net').addEventListener('click', e => { menu(false); sure(false); if (!net.on) { const q = $('net').getBoundingClientRect(); net.x = net.tx = e.clientX || q.left; net.y = net.ty = (e.clientY || q.top) + (small ? 90 : 0); } toggleNet(!net.on); });
+  $('net').addEventListener('click', e => { menu(false); sure(false); if (!net.on) { const q = $('net').getBoundingClientRect(); net.x = net.tx = e.clientX || q.left; net.y = net.ty = (e.clientY || q.top) + (small ? 90 : 0); } sound(net.on ? 'netOff' : 'netOn'); toggleNet(!net.on); });
+  soundButton($('sound')); soundLink($('back'), 'back');
   addEventListener('keydown', e => { if (e.key === 'Escape') { toggleNet(false); menu(false); sure(false); } });
   addEventListener('pointerdown', e => { if (!e.target.closest('#menu, #count')) menu(false); if (!e.target.closest('#sure, #clear')) sure(false); });
   function found(kind) {                                            // first time only: "You found Sol" at the top, the tally at the bottom
@@ -618,10 +623,12 @@ async function start() {
         continue;
       }
       f.act += dt; f.speed *= Math.exp(-dt * 3.5); f.px += Math.cos(f.dir) * f.speed * dt; f.py += Math.sin(f.dir) * f.speed * dt;
+      if (f.kind === 'rain' && !f.fed && f.act > 2) { f.fed = true; for (const q of flowers) { const d = (q.x - f.px) / (Math.min(VW, VH) * .2); feed(q, 1 + .07 * Math.exp(-d * d)); } }
       if (f.kind === 'seed') {                                         // a glowing seed: sinks, swaying, towards a clear spot, then sprouts
         f.vy += (VH * f.fall - f.vy) * Math.min(1, dt * 1.4); f.py += f.vy * dt; f.x0 += (f.spot - f.x0) * Math.min(1, dt * (f.pull || .9) * Math.min(1, f.act * 1.5)); f.px = f.x0 + Math.sin(f.act * 3 + f.wob) * 9 * Math.min(1, f.act);
         f.owed += dt * 16 * f.bright; while (f.owed >= 1) { f.owed--; tr.set([f.px + R(-1.5, 1.5), f.py, R(-5, 5), R(-12, 0), ...f.petal.slice(0, 3), now], ti++ % TN * 8); tDirty = true; }
         if (f.py > VH - 5) {
+          if (f.from === 'dust') for (const q of flowers) if (Math.abs(q.x - f.px) < 30) feed(q, 1.016);
           if (f.copy) { if (!f.dud) plant({ ...f.copy, x: f.px, back: 0, h: f.copy.full * R(.58, .74), scale: f.copy.scale * (f.copy.young ? 1 : .74), young: true, g: 0, old: false, lean: R(-.2, .2), tune: R(0, 1) }); }
           else if (!f.dud) sprout(f.from, f.px);
           f.act = 99;
@@ -636,8 +643,8 @@ async function start() {
     for (let i = chills.length; i--;) if ((chills[i].t += dt) > 11) chills.splice(i, 1);
     for (let i = fx.length; i--;) if (fx[i].act > FX[fx[i].kind][0]) fx.splice(i, 1);
     for (let i = flowers.length; i--;) { const q = flowers[i]; q.g += q.old ? -dt * 1.3 : (q.g > .999 ? 0 : (1 - q.g) * Math.min(1, dt * q.pace)); if (q.g < 0) flowers.splice(i, 1); }
-    const front = clamp(VW / 75, 7, 24); let later = 0; settling = false;
-    for (let i = flowers.length; i--;) { const q = flowers[i]; if (q.old) continue; const t = q.shape === 'star' ? 0 : clamp((later++ - front) / front), d = t - q.back, u = q.goal - q.h; if (Math.abs(d) > .004) { q.back += d * Math.min(1, dt * .8); settling = true; } if (Math.abs(u) > .2) { q.h += u * Math.min(1, dt * 1.2); settling = true; } }
+    const front = clamp(VW / 34, 14, 60); let later = 0; settling = false;
+    for (let i = flowers.length; i--;) { const q = flowers[i]; if (q.old) continue; const t = q.shape === 'star' ? 0 : clamp((later++ - front) / front), d = t - q.back, u = q.goal - q.h; if (Math.abs(d) > .004) { q.back += d * Math.min(1, dt * .8); settling = true; } if (Math.abs(u) > .2) { q.h += u * Math.min(1, dt * .9); settling = true; } }
     flock.forEach(b => {
       const stay = shown === want || b.rank * want < shown;
       if (b.wait > 0) { if (!stay || (b.wait -= dt) > 0) return; arrive(b); }          // not here yet
@@ -687,12 +694,12 @@ async function start() {
       const set = flowers.filter(f => f.shape === shape); if (!set.length) continue;
       // light adds up, so a crowded bed is drawn a little fainter and never burns out to white
       if (plotDirty) {
-        const d = new Float32Array(set.length * 12), group = LOW.includes(shape) ? LOW : BLOOMS.includes(shape) ? BLOOMS : [shape], crowd = flowers.reduce((t, f) => t + (group.includes(f.shape) ? clamp(f.g) * (1 - .8 * f.back) : 0), 0) * 45 / VW, dim = shape === 'star' ? 1 : Math.pow(Math.max(1, crowd), shape === 'plume' ? -.45 : -.7);
+        const d = new Float32Array(set.length * 12), group = LOW.includes(shape) ? LOW : BLOOMS.includes(shape) ? BLOOMS : [shape], crowd = flowers.reduce((t, f) => t + (group.includes(f.shape) ? clamp(f.g) * (1 - .25 * f.back) : 0), 0) * 45 / VW, dim = shape === 'star' ? 1 : Math.pow(Math.max(1, crowd), shape === 'plume' ? -.3 : -.45);
         set.forEach((f, k) => {
           let wet = 0, lit = 0; for (const [x, w] of showers) { const q = (f.x - x) / (vm * .2); wet += w * Math.exp(-q * q); } wet = Math.min(1, wet);
           if (shape !== 'star') for (const o of stars) { const q = (f.x - o.x) / (vm * .17); lit += o.g * Math.exp(-q * q); }
-          const k2 = f.back, p = f.petal, m = .45 * k2, fade = dim * (1 - .74 * k2);
-          d.set([f.x, f.h * (1 + .1 * wet) * (1 - .16 * k2), Math.max(0, f.g), f.lean * (1 - .4 * wet), p[0] + (.45 - p[0]) * m, p[1] + (.6 - p[1]) * m, p[2] + (.78 - p[2]) * m, p[3] * fade * (1 + .8 * wet + .7 * Math.min(1, lit)), icing(f.x), shape === 'star' ? 1 : 0, f.scale * (1 - .16 * k2), fade], k * 12);
+          const k2 = f.back, p = f.petal, m = .12 * k2, fade = dim * (1 - .24 * k2);
+          d.set([f.x, f.h * (1 + .1 * wet) * (1 - .05 * k2), Math.max(0, f.g), f.lean * (1 - .4 * wet), p[0] + (.45 - p[0]) * m, p[1] + (.6 - p[1]) * m, p[2] + (.78 - p[2]) * m, p[3] * fade * (1 + .8 * wet + .7 * Math.min(1, lit)), icing(f.x), shape === 'star' ? 1 : 0, f.scale * (1 - .05 * k2), fade], k * 12);
         });
         gl.bindBuffer(gl.ARRAY_BUFFER, plot[shape]); gl.bufferData(gl.ARRAY_BUFFER, d, gl.DYNAMIC_DRAW);
       }

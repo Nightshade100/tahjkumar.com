@@ -33,6 +33,11 @@
     #back:hover, #back:focus-visible { color: var(--fg); outline: none; }
     #count { top: var(--pad); right: var(--pad); font: 400 max(12px, 1.5vmin)/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); background: none; border: 0; cursor: pointer; transition: color .3s; }
     #count::before { content: ""; position: absolute; inset: -14px; } #count:hover, #count:focus-visible, #count[aria-expanded="true"] { color: var(--fg); outline: none; }
+    /* Speaker: sound on or off, remembered for next time */
+    #sound { bottom: calc(var(--pad) - 6px); right: calc(var(--pad) - 9px);  border-radius: 99px; background: rgba(5, 6, 8, .82); z-index: 2; padding: 0; color: var(--muted); background: none; border: 0; cursor: pointer; transition: color .3s; }
+    #sound svg { display: block; width: max(17px, 2.1vmin); height: max(17px, 2.1vmin); } #sound::before { content: ""; position: absolute; inset: -14px; } #sound:hover, #sound:focus-visible { color: var(--fg); outline: none; }
+    #sound .on, #sound .no { transition: opacity .25s; } #sound .no, #sound[aria-pressed="false"] .on { opacity: 0; } #sound[aria-pressed="false"] .no { opacity: 1; }
+    #sound { padding: 6px 9px; background: rgba(5, 6, 8, .82); }
     /* Bin: clears the garden */
     #clear { top: var(--pad); right: calc(var(--pad) + 5ch + 18px); font: 400 max(12px, 1.5vmin)/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); background: none; border: 0; cursor: pointer; transition: color .3s; }
     #clear svg { display: block; width: 1.35em; height: 1.35em; margin: -.19em 0; } #clear::before { content: ""; position: absolute; inset: -14px -9px -14px -14px; } #clear:hover, #clear:focus-visible { color: var(--fg); outline: none; }
@@ -71,10 +76,10 @@
     #tag { position: fixed; z-index: 3; left: 0; top: 0; padding: 6px 13px; border-radius: 999px; white-space: nowrap; pointer-events: none; font-size: 13px; line-height: 1.2; will-change: transform;
       background: rgba(9, 12, 17, .82); border: 1px solid rgba(200, 225, 255, .2); opacity: 0; transition: opacity .25s; }
     #tag.on { opacity: 1; }
-    #nogl { display: none; position: fixed; inset: 0; place-items: center; padding: var(--pad); text-align: center; line-height: 1.5; } .nogl #nogl { display: grid; } .nogl #hint, .nogl #count, .nogl #clear, .nogl #net { display: none; }
+    #nogl { display: none; position: fixed; inset: 0; place-items: center; padding: var(--pad); text-align: center; line-height: 1.5; } .nogl #nogl { display: grid; } .nogl #hint, .nogl #count, .nogl #clear, .nogl #net, .nogl #sound { display: none; }
     @media (prefers-reduced-motion: reduce) { .pop { --from: 0 !important; transition-duration: .2s; filter: none; } }
   </style>
-  <script type="module" src="garden.js?v=c7be2ca6"></script>
+  <script type="module" src="garden.js?v=b18f65be"></script>
 </head>
 <body>
   <canvas id="garden" role="img" aria-label="Glowing butterflies flying over a dark garden. Click one to see what it does"></canvas>
@@ -84,6 +89,7 @@
   <div id="sure" role="group" aria-label="Clear the garden?"><span>Clear the garden?</span><button id="no" type="button">Cancel</button><button id="yes" type="button">Clear</button></div>
   <button id="count" class="corner" type="button" aria-expanded="false" aria-controls="menu"></button>
   <div id="menu" role="region" aria-label="Butterflies you have caught"><ul id="list"></ul></div>
+  <button id="sound" class="corner" type="button" aria-label="Turn sound off" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.500v5h3.500l4.500 4v-13l-4.500 4z"/><g class="on"><path d="M15.500 9.300a4 4 0 0 1 0 5.400M18 6.800a7.500 7.500 0 0 1 0 10.400"/></g><path class="no" d="M15.800 9.700l4.600 4.600M20.400 9.700l-4.600 4.600"/></svg></button>
   <a id="back" class="corner small" href="/#projects">Projects</a>
   <div id="hint" class="corner small">Touch a butterfly</div>
   <div id="you" class="pop" role="status">You found <span id="kind"></span></div>

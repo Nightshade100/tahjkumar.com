@@ -74,6 +74,10 @@
     .tl { top: var(--pad); left: var(--pad); }
     .tr { top: var(--pad); right: var(--pad); }
     .name { font-family: "Inter", system-ui, -apple-system, sans-serif; font-weight: 500; font-size: max(15px, 1.875vmin); letter-spacing: -.01em; line-height: 1; }
+    /* Speaker: sound on or off, remembered for next time */
+    #sound { position: fixed; bottom: var(--pad); right: var(--pad); z-index: 2; padding: 0; color: var(--muted); background: none; border: 0; cursor: pointer; transition: color .3s; }
+    #sound svg { display: block; width: max(17px, 2.1vmin); height: max(17px, 2.1vmin); } #sound::before { content: ""; position: absolute; inset: -14px; } #sound:hover, #sound:focus-visible { color: var(--fg); outline: none; }
+    #sound .on, #sound .no { transition: opacity .25s; } #sound .no, #sound[aria-pressed="false"] .on { opacity: 0; } #sound[aria-pressed="false"] .no { opacity: 1; }
     .links { display: flex; gap: max(28px, 3.5vmin); }
     .links a, .meta { text-transform: uppercase; letter-spacing: .14em; font-size: max(11px, 1.375vmin); font-weight: 500; }
     .links a { position: relative; color: var(--muted); transition: color .3s ease; }
@@ -123,7 +127,7 @@
   </style>
   <!-- Fetch a project's page as soon as someone hovers over its link, so it opens instantly -->
   <script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/projects/*"},"eagerness":"moderate"}]}</script>
-  <script type="module" src="app.js?v=c6af2794"></script>
+  <script type="module" src="app.js?v=8afc6e57"></script>
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="tone" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="gamma" exponent="2.1"/><feFuncG type="gamma" exponent="2.1"/><feFuncB type="gamma" exponent="2.1"/></feComponentTransfer></filter></svg>
@@ -149,6 +153,7 @@
       </ol>
     </div>
   </section>
+  <button id="sound" class="corner" type="button" aria-label="Turn sound off" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.500v5h3.500l4.500 4v-13l-4.500 4z"/><g class="on"><path d="M15.500 9.300a4 4 0 0 1 0 5.400M18 6.800a7.500 7.500 0 0 1 0 10.400"/></g><path class="no" d="M15.800 9.700l4.600 4.600M20.400 9.700l-4.600 4.600"/></svg></button>
   <a id="back" href="./" style="--d: 1.3s">Home</a>
 
 </body>

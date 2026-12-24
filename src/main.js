@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { sound, soundButton, soundLink } from './sound.js';
 import { GPUComputationRenderer } from 'three/addons/misc/GPUComputationRenderer.js';
 
 const cvs = document.getElementById('stage');
@@ -674,7 +675,7 @@ const makeFly = () => {
     [mx, my] = xy(e);
     if (state === 'fly' && armed && onSquare(mx, my)) {                // the square wins over popping it
       state = 'absorb'; T = 0; armed = false; from = [px, py]; turnIn = [Math.cos(dir) * speed * .5, Math.sin(dir) * speed * .5]; cvs.style.cursor = '';
-      begin('absorb'); return;
+      sound('absorb', { pan: mx / VW * 2 - 1 }); begin('absorb'); return;
     }
     if (!over(mx, my)) return;
     const w = 2 * Math.tan(THREE.MathUtils.degToRad(15)) * camera.position.z / VH;       // world units per pixel
@@ -682,7 +683,7 @@ const makeFly = () => {
     dustMat.uniforms.uHit.value.copy(F.worldToLocal(v.set((mx - VW / 2) * w, (VH / 2 - my) * w, 0))).multiplyScalar(.6);
     dustMat.uniforms.uVel.value.set(0, .8, 0);                         // keeps a little of its forward motion (head = +y)
     dustMat.uniforms.uA.value = bodyMat.uniforms.uA.value; dustMat.uniforms.uT.value = 0;
-    dust.visible = true; state = 'burst'; T = 0; cvs.style.cursor = '';
+    sound('dust', { pan: mx / VW * 2 - 1 }); dust.visible = true; state = 'burst'; T = 0; cvs.style.cursor = '';
   });
   // Compile its shaders quietly first, so its arrival never causes a hitch
   let from = null, turnIn = null;                                    // where it was, and which way it was moving, when it was called in
@@ -769,11 +770,13 @@ if (reduced) cvs.addEventListener('pointerdown', e => {
 const showList = on => document.body.classList.toggle('games', on);
 function begin(mode, absorbed = false) {
   seq.mode = mode; seq.T = 0; seq.absorbed = absorbed;
+  if (mode === 'charge') sound('charge'); if (mode === 'away') sound('away'); if (mode === 'back') sound('away', { vol: .6 });
   if (mode === 'away') { fly.takeOff(.12); if (!wantGames()) history.pushState(null, '', '#projects'); }
   if (mode === 'back') { showList(false); homeAt = performance.now() / 1000; fly.again(); }
   if (mode === 'games') { B.visible = false; showList(true); pulseA.value = 0; } else B.visible = true;
 }
-document.getElementById('back').addEventListener('click', e => { e.preventDefault(); history.pushState(null, '', location.pathname + location.search); });
+soundButton(document.getElementById('sound')); document.querySelectorAll('.links a, a.row').forEach(a => soundLink(a));
+document.getElementById('back').addEventListener('click', e => { sound('back'); e.preventDefault(); history.pushState(null, '', location.pathname + location.search); });
 const mBasis = new THREE.Matrix4(), fwd = new THREE.Vector3(), nrm = new THREE.Vector3(), rgt = new THREE.Vector3(), qAim = new THREE.Quaternion(), qTurn = new THREE.Quaternion();
 function along(P, u) {                                        // smooth curve through the points
   const n = P.length - 1, f = Math.min(n - 1e-4, Math.max(0, u * n)), i = f | 0, t = f - i, g = k => P[Math.min(n, Math.max(0, k))];
