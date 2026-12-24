@@ -400,7 +400,7 @@ async function start() {
   // Everyone arrives from the left or right edge: a trickle when the page opens, then one for each that is popped
   function arrive(b) {
     const right = Math.random() < .5; b.size = base() * b.depth; b.x = b.px = right ? VW + b.size : -b.size; b.y = b.py = R(.12, .72) * VH;
-    b.dir = (right ? Math.PI : 0) + R(-.45, .45); b.turn = 0; b.speed = 110; b.fade = 1; b.act = -1; b.lit = b.warm = b.owed = b.ice = 0; b.visit = NOVA_STAY; b.leave = 0; b.rush = false; b.near = b.chase = false; b.net = null; b.tuck = 0;
+    b.dir = (right ? Math.PI : 0) + R(-.45, .45); b.turn = 0; b.speed = 110; b.fade = 1; b.act = -1; b.lit = b.warm = b.owed = b.ice = 0; b.visit = NOVA_STAY; b.leave = 0; b.rush = false; b.near = b.chase = false; b.net = null; b.tuck = 0; b.ease = 1; b.ease = 1;
   }
   [...flock].sort(() => Math.random() - .5).forEach((b, i) => { b.wait = 1 + i * (small ? .75 : .42) + R(0, .5); });
   flock.sort((a, b) => a.depth - b.depth);                          // small (far) ones behind
@@ -428,7 +428,8 @@ async function start() {
   const net = { on: false, a: 0, x: 0, y: 0, tx: 0, ty: 0, vx: 0, sx: 0, sy: 0, wx: 0, wy: 0, down: null, hold: null, queue: [], lit: 0 };
   const netR = () => clamp(Math.min(VW, VH) * .105, 54, 98), lift = e => e.pointerType === 'mouse' ? 0 : netR() * .8;          // on a touch screen it floats above the finger
   const near = (x, y) => net.hold && Math.hypot(x - net.hold.x, y - net.hold.y) < netR() * 1.35;
-  function letGo() { if (!net.hold) return; net.hold.list.forEach((b, i) => { b.net = null; b.dir = i * 2.4; b.speed = 90; b.goalT = 0; b.near = false; }); net.hold = null; net.queue.length = 0; }
+  function release(b) { b.net = null; b.ease = 0; b.goalT = 0; b.near = false; }                                               // flies on the way it was already heading, smoothly up to its usual speed
+  function letGo() { if (!net.hold) return; net.hold.list.forEach(release); net.hold = null; net.queue.length = 0; }
   function toggleNet(on) { net.on = on; net.down = null; if (!on) letGo(); $('net').setAttribute('aria-pressed', on); $('nettip').classList.toggle('on', on && !net.known); }
   function netDown(e) {
     if (net.queue.length || net.down) return; try { cvs.setPointerCapture(e.pointerId); } catch {}
@@ -451,7 +452,7 @@ async function start() {
   addEventListener('pointermove', e => { if (!net.on || (net.down && e.pointerId !== net.down.id)) return; net.tx = e.clientX; net.ty = e.clientY - lift(e); const d = net.down; if (d && !d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 7) { d.moved = true; if (net.hold && !near(d.x, d.y)) letGo(); if (net.hold) net.hold.mode = 'net'; else net.hold = { x: net.x, y: net.y, list: [], mode: 'net', t: 0 }; } });
   addEventListener('pointerup', e => netUp(e)); addEventListener('pointercancel', e => netUp(e, true));
   function stepNet(dt) {
-    net.a += ((net.on ? 1 : 0) - net.a) * Math.min(1, dt * 7); if (net.a < .004 && !net.on) { net.a = 0; return; }
+    net.a += ((net.on ? 1 : 0) - net.a) * Math.min(1, dt * 7); if (net.a < .004 && !net.on && !net.hold) { net.a = 0; return; }
     const r = netR(), ox = net.x, oy = net.y, k = Math.min(1, dt * 20); net.x += (net.tx - net.x) * k; net.y += (net.ty - net.y) * k;
     if (dt > 0) { const wantX = clamp(-(net.x - ox) / dt / r * .085, -.95, .95), wantY = clamp(-(net.y - oy) / dt / r * .085, -.95, .6); net.wx += ((wantX - net.sx) * 90 - net.wx * 9) * dt; net.wy += ((wantY - net.sy) * 90 - net.wy * 9) * dt; net.sx += net.wx * dt; net.sy += net.wy * dt; }
     const swept = (x, y) => { const ax = net.x - ox, ay = net.y - oy, t = clamp(((x - ox) * ax + (y - oy) * ay) / (ax * ax + ay * ay || 1)); return Math.hypot(x - ox - ax * t, y - oy - ay * t); };      // the whole path since the last frame, so a quick swipe misses nobody
@@ -459,13 +460,13 @@ async function start() {
     if (h && h.mode === 'net') {
       const hx = h.x, hy = h.y; h.x = net.x + r * (.36 + net.sx * .34); h.y = net.y + r * (.52 + net.sy * .34);
       if (!h.riding) { h.riding = true; for (const b of h.list) { b.ox += hx - h.x; b.oy += hy - h.y; } }            // picked up again: no jump
-      if (dragging) for (const b of flock) if (!b.net && b.fade > .5 && swept(b.px - r * .15, b.py - r * .2) < r * 1.08 + b.size * .12) { b.net = h; b.ox = b.x - h.x; b.oy = b.y - h.y; b.leave = 0; b.rush = false; h.list.push(b); }
-    } else if (h && !net.queue.length && (h.t -= dt) <= 0) letGo();
+      if (dragging) for (const b of flock) if (!b.net && b.fade > .5 && swept(b.px - r * .15, b.py - r * .2) < r * 1.08 + b.size * .12) { b.net = h; b.slot = h.n = (h.n || 0) + 1; b.ox = b.x - h.x; b.oy = b.y - h.y; b.leave = 0; b.rush = false; h.list.push(b); }
+    } else if (h && !net.queue.length && (h.t -= dt) <= 0) letGo();             // left alone: they all fly off
     if (net.queue.length) { for (const q of net.queue) q.t -= dt; while (net.queue.length && net.queue[0].t <= 0) burst(net.queue.shift()); if (!net.queue.length) net.hold = null; }
   }
   function carry(b, dt) {                                            // places are kept relative to the bag, so they move with it however fast it goes
                                              // held: they flutter round each other inside the bag, or in a loose bunch once set down
-    b.T += dt; const h = b.net, i = h.list.indexOf(b), n = h.list.length, r = netR() * (h.mode === 'net' ? .46 : .5 + .035 * Math.min(n, 14)) * Math.sqrt((i + .5) / Math.max(n, 3)), a = i * 2.4 + b.T * (.8 + .3 * b.rank), tx = Math.cos(a) * r + Math.sin(b.T * 2.3 + b.wob) * 5, ty = Math.sin(a) * r * .85 + Math.cos(b.T * 1.9 + b.wob) * 5, k = Math.min(1, dt * (h.mode === 'net' ? 9 : 5));
+    b.T += dt; const h = b.net, i = b.slot - 1, n = h.n, r = netR() * (h.mode === 'net' ? .46 : .5 + .035 * Math.min(n, 14)) * Math.sqrt((i + .5) / Math.max(n, 3)), a = i * 2.4 + b.T * (.8 + .3 * b.rank), tx = Math.cos(a) * r + Math.sin(b.T * 2.3 + b.wob) * 5, ty = Math.sin(a) * r * .85 + Math.cos(b.T * 1.9 + b.wob) * 5, k = Math.min(1, dt * (h.mode === 'net' ? 9 : 5));
     b.ox += (tx - b.ox) * k; b.oy += (ty - b.oy) * k; b.x = h.x + b.ox; b.y = h.y + b.oy; b.speed = 45; b.turn = 0; b.dir += wrap(a + 1.6 - b.dir) * Math.min(1, dt * 4);
   }
 
@@ -547,7 +548,8 @@ async function start() {
       if (b.lit > .3) { const low = clamp((VH * .72 - b.y) / (VH * .2), -1, 1); want += wrap(Math.atan2(low, Math.cos(b.dir) < 0 ? -.8 : .8) - b.dir) * 2.6 * b.lit; }      // a lit Sol dips down to the flowers
       for (const o of flock) if (o !== b && o.fade > .5) { const ex = b.x - o.x, ey = b.y - o.y, q = Math.hypot(ex, ey); if (q < b.size * 1.5 && q > 0) want += wrap(Math.atan2(ey, ex) - b.dir) * 1.2 * (1 - q / (b.size * 1.5)); }     // give each other room
     }
-    b.turn += (clamp(want, -agility, agility) - b.turn) * Math.min(1, dt * 7); b.dir += b.turn * dt; b.speed += (pace0 * pace - b.speed) * Math.min(1, dt * 3);
+    if (b.ease < 1) b.ease = Math.min(1, b.ease + dt / 1.4); const e = b.ease === undefined ? 1 : b.ease * b.ease * (3 - 2 * b.ease);      // just let out of the bunch: gentle at first
+    b.turn += (clamp(want, -agility, agility) * (.3 + .7 * e) - b.turn) * Math.min(1, dt * 7); b.dir += b.turn * dt; b.speed += (pace0 * pace * (.38 + .62 * e) - b.speed) * Math.min(1, dt * 3);
     b.x += Math.cos(b.dir) * b.speed * dt; b.y += Math.sin(b.dir) * b.speed * dt;
   }
 
@@ -640,7 +642,7 @@ async function start() {
       const stay = shown === want || b.rank * want < shown;
       if (b.wait > 0) { if (!stay || (b.wait -= dt) > 0) return; arrive(b); }          // not here yet
       if (!stay) { b.fade -= dt; if (b.fade <= 0) { b.fade = 0; b.wait = 1; return; } }
-      b.tuck = (b.tuck || 0) + ((b.net ? 1 : 0) - (b.tuck || 0)) * Math.min(1, dt * 6); b.size = base() * b.depth * (1 - .34 * b.tuck); b.reach = Math.min(VW, VH) * (.13 + .3 * b.lit);
+      b.tuck = (b.tuck || 0) + ((b.net ? 1 : 0) - (b.tuck || 0)) * Math.min(1, dt * (b.net ? 6 : 1.8)); b.size = base() * b.depth * (1 - .34 * b.tuck); b.reach = Math.min(VW, VH) * (.13 + .3 * b.lit);
       if (b.net) carry(b, dt); else steer(b, dt, lights, chasers);
       if (b.kind === 'nova' && b.ice <= 0 && !b.net) {
         if (!b.leave && (b.visit -= dt) <= 0) b.leave = b.x > VW / 2 ? 1 : -1;
