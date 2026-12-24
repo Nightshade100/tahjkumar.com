@@ -198,7 +198,7 @@ async function start() {
         vec2 q = vec2(uF.x + (p.x + lean * p.y * p.y) * uF.y, uView.y + 4. - p.y * uF.y); float up = uView.y - q.y;
         q.x += (sin(uTime * .7 + uF.x * .006) * .07 + sin(uTime * 1.5 + uF.x * .013 + p.y * 2.) * .025) * (1. - uX.x) * up * up / (uView.y * .5);
         float warm = step(aQ.w, -1.5), heat = clamp(-2. - aQ.w, 0., 1.), frost = step(aQ.w, -.5) * (1. - warm), pale = frost, glint = frost * pow(.5 + .5 * sin(uTime * (.7 + 1.1 * aQ.z) + aQ.z * 90.), 26.) * step(.62, fract(aQ.z * 7.7));      // a few specks catch the light
-        vC = vec4((mix(uPetal.rgb, mix(vec3(.72, .95, .82), vec3(1.), pale), .55 * aQ.x) * uPetal.a * (1. - .25 * max(aQ.w, 0.)) * mix(1., .45 + .75 * aQ.x, frost) + vec3(.8, .92, 1.) * glint * min(1., uPetal.a * 1.6)) * (.9 + .1 * sin(uTime * (.6 + aQ.z) + aQ.z * 40.)) * smoothstep(aQ.x, aQ.x + .1, g * 1.1), 1.);
+        vC = vec4((mix(uPetal.rgb, mix(vec3(.72, .95, .82), vec3(1.), pale), mix(.55, .26, pale) * aQ.x) * uPetal.a * (1. - .25 * max(aQ.w, 0.)) * mix(1., .45 + .75 * aQ.x, frost) + vec3(.8, .92, 1.) * glint * min(1., uPetal.a * 1.6)) * (.9 + .1 * sin(uTime * (.6 + aQ.z) + aQ.z * 40.)) * smoothstep(aQ.x, aQ.x + .1, g * 1.1), 1.);
         if (warm > .5) vC.rgb = mix(uPetal.rgb, vec3(1., .8, .36), heat) * uPetal.a * (.3 + .8 * smoothstep(0., .25, heat)) * (.8 + .2 * sin(uTime * (1.6 + 2. * aQ.z) + aQ.z * 60.)) * smoothstep(aQ.x, aQ.x + .1, g * 1.1);            // Ember's: from deep red to hot yellow, flickering
         vC.rgb = mix(vC.rgb, vec3(.66, .86, 1.) * (smoothstep(aQ.x, aQ.x + .1, g * 1.1) * .2 * uX.w + .95 * max(vC.r, max(vC.g, vC.b))), uX.x * .85);
         gl_PointSize = (1.5 + 1.3 * glint) * uDpr; gl_Position = vec4(q.x / uView.x * 2. - 1., 1. - q.y / uView.y * 2., 0., 1.);
@@ -389,8 +389,8 @@ async function start() {
   const GROWS = {
     bloom: { after: 2.2, petal: [1, .5, .7, 1] }, rain: { after: 3.4, petal: [.3, .58, 1, 1.05] }, sol: { petal: [1, .72, .2, .8] }, twin: { petal: [.62, .42, 1, 1] },
     dust: { petal: [.86, .93, 1, .7], tall: [.12, .17], scale: .7 }, ember: { petal: [1, .2, .08, 1], shape: 'torch', tall: [.2, .27] }, nova: { petal: [.8, .72, 1, 1.15], shape: 'star', tall: [.35, .4], scale: 1.45 },
-    leaf: { after: 2.8, petal: [.24, .8, .34, .62], shape: 'plume', tall: [.2, .29] }, snow: { after: 4.2, petal: [.74, .87, 1, .52], shape: 'grass', tall: [.068, .092] },
-    crystal: { after: 1.5, petal: [.46, .74, 1, .5], shape: SAPLINGS, tall: [.12, .165] }, mist: { after: 4.8, petal: [.8, .84, .95, .42], shape: 'clock', tall: [.19, .26], pace: .42 },
+    leaf: { after: 2.8, petal: [.24, .8, .34, .62], shape: 'plume', tall: [.2, .29] }, snow: { after: 4.2, petal: [.36, .62, 1, .6], shape: 'grass', tall: [.068, .092] },
+    crystal: { after: 1.5, petal: [.34, .72, 1, .52], shape: SAPLINGS, tall: [.12, .165] }, mist: { after: 4.8, petal: [1, .8, .5, .42], shape: 'clock', tall: [.19, .26], pace: .42 },
   };
   const flock = [], fx = [], names = Object.keys(KINDS), common = names.filter(k => k !== 'nova');
   const base = () => clamp(Math.min(VW, VH) * .056, 34, 66);
@@ -436,7 +436,7 @@ async function start() {
   }
   function netUp(e, cancel) {
     const d = net.down; if (!d || e.pointerId !== d.id) return; net.down = null;
-    if (d.moved || cancel) { if (net.hold && net.hold.mode === 'net') { if (net.hold.list.length) { net.hold.mode = 'bunch'; net.hold.t = 7; } else net.hold = null; } return; }
+    if (d.moved || cancel) { if (net.hold && net.hold.mode === 'net') { if (net.hold.list.length) { net.hold.mode = 'bunch'; net.hold.t = 7; net.hold.riding = false; } else net.hold = null; } return; }
     if (near(e.clientX, e.clientY)) popBunch(); else { const b = under(e.clientX, e.clientY); if (b) touch(b); }
   }
   function popBunch() {                                             // one after another from the middle, bursting outwards so that what they grow is spread along the ground
@@ -454,16 +454,19 @@ async function start() {
     net.a += ((net.on ? 1 : 0) - net.a) * Math.min(1, dt * 7); if (net.a < .004 && !net.on) { net.a = 0; return; }
     const r = netR(), ox = net.x, oy = net.y, k = Math.min(1, dt * 20); net.x += (net.tx - net.x) * k; net.y += (net.ty - net.y) * k;
     if (dt > 0) { const wantX = clamp(-(net.x - ox) / dt / r * .085, -.95, .95), wantY = clamp(-(net.y - oy) / dt / r * .085, -.95, .6); net.wx += ((wantX - net.sx) * 90 - net.wx * 9) * dt; net.wy += ((wantY - net.sy) * 90 - net.wy * 9) * dt; net.sx += net.wx * dt; net.sy += net.wy * dt; }
+    const swept = (x, y) => { const ax = net.x - ox, ay = net.y - oy, t = clamp(((x - ox) * ax + (y - oy) * ay) / (ax * ax + ay * ay || 1)); return Math.hypot(x - ox - ax * t, y - oy - ay * t); };      // the whole path since the last frame, so a quick swipe misses nobody
     const h = net.hold, dragging = net.down && net.down.moved; net.lit += ((dragging || near(net.x, net.y) ? 1 : 0) - net.lit) * Math.min(1, dt * 8);
     if (h && h.mode === 'net') {
-      h.x = net.x + r * (.34 + net.sx * .32); h.y = net.y + r * (.48 + net.sy * .32);
-      if (dragging) for (const b of flock) if (!b.net && b.fade > .5 && Math.hypot(b.px - net.x - r * .15, b.py - net.y - r * .2) < r * 1.08 + b.size * .12) { b.net = h; b.leave = 0; b.rush = false; h.list.push(b); }
+      const hx = h.x, hy = h.y; h.x = net.x + r * (.36 + net.sx * .34); h.y = net.y + r * (.52 + net.sy * .34);
+      if (!h.riding) { h.riding = true; for (const b of h.list) { b.ox += hx - h.x; b.oy += hy - h.y; } }            // picked up again: no jump
+      if (dragging) for (const b of flock) if (!b.net && b.fade > .5 && swept(b.px - r * .15, b.py - r * .2) < r * 1.08 + b.size * .12) { b.net = h; b.ox = b.x - h.x; b.oy = b.y - h.y; b.leave = 0; b.rush = false; h.list.push(b); }
     } else if (h && !net.queue.length && (h.t -= dt) <= 0) letGo();
     if (net.queue.length) { for (const q of net.queue) q.t -= dt; while (net.queue.length && net.queue[0].t <= 0) burst(net.queue.shift()); if (!net.queue.length) net.hold = null; }
   }
-  function carry(b, dt) {                                            // held: they flutter round each other inside the bag, or in a loose bunch once set down
-    b.T += dt; const h = b.net, i = h.list.indexOf(b), n = h.list.length, r = netR() * (h.mode === 'net' ? .46 : .5 + .035 * Math.min(n, 14)) * Math.sqrt((i + .5) / Math.max(n, 3)), a = i * 2.4 + b.T * (.8 + .3 * b.rank), tx = h.x + Math.cos(a) * r + Math.sin(b.T * 2.3 + b.wob) * 5, ty = h.y + Math.sin(a) * r * .85 + Math.cos(b.T * 1.9 + b.wob) * 5, k = Math.min(1, dt * (h.mode === 'net' ? 13 : 6));
-    b.x += (tx - b.x) * k; b.y += (ty - b.y) * k; b.speed = 45; b.turn = 0; b.dir += wrap(a + 1.6 - b.dir) * Math.min(1, dt * 4);
+  function carry(b, dt) {                                            // places are kept relative to the bag, so they move with it however fast it goes
+                                             // held: they flutter round each other inside the bag, or in a loose bunch once set down
+    b.T += dt; const h = b.net, i = h.list.indexOf(b), n = h.list.length, r = netR() * (h.mode === 'net' ? .46 : .5 + .035 * Math.min(n, 14)) * Math.sqrt((i + .5) / Math.max(n, 3)), a = i * 2.4 + b.T * (.8 + .3 * b.rank), tx = Math.cos(a) * r + Math.sin(b.T * 2.3 + b.wob) * 5, ty = Math.sin(a) * r * .85 + Math.cos(b.T * 1.9 + b.wob) * 5, k = Math.min(1, dt * (h.mode === 'net' ? 9 : 5));
+    b.ox += (tx - b.ox) * k; b.oy += (ty - b.oy) * k; b.x = h.x + b.ox; b.y = h.y + b.oy; b.speed = 45; b.turn = 0; b.dir += wrap(a + 1.6 - b.dir) * Math.min(1, dt * 4);
   }
 
   cvs.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });         // no scroll cursor
@@ -492,8 +495,19 @@ async function start() {
     let x = 0, best = -1; for (let k = 0; k < 14 && best < 46; k++) { const c = clamp(px + R(-30, 30) * (1 + k * .5), 30, VW - 30), d = Math.min(99, ...flowers.map(q => Math.abs(q.x - c))); if (d > best) { best = d; x = c; } }
     return x;
   }
+  // Each kind keeps its own spacing. A new one looks for a gap close by; if there is none, the nearest of its kind grows a little taller and comes to the front instead
+  const ROOM = { grass: 108, clock: 60, plume: 60, sapling: 54, torch: 40, flower: 26 }, family = f => f.shape.startsWith('sapling') ? 'sapling' : f.shape;
+  function plant(o) {
+    const kin = flowers.filter(q => !q.old && family(q) === family(o)), wide = (ROOM[family(o)] || 0) * clamp(VH / 800, .8, 1.4), free = x => Math.min(1e4, ...kin.map(q => Math.abs(q.x - x)));
+    let x = o.x; for (let k = 1; k <= 24 && free(x) < wide; k++) x = clamp(o.x + (k % 2 ? 1 : -1) * k * wide * .11, 24, VW - 24);
+    if (free(x) < wide) {
+      if (family(o) !== 'flower') { const q = kin.sort((a, b) => Math.abs(a.x - o.x) - Math.abs(b.x - o.x))[0]; q.top = q.top || q.h * 1.35; q.goal = Math.min(q.top, (q.goal || q.h) * 1.1); flowers.push(...flowers.splice(flowers.indexOf(q), 1)); return; }
+      x = o.x;
+    }
+    flowers.push({ ...o, x, goal: o.h, top: o.h * 1.35, back: 0 });
+  }
   function sprout(kind, x) {
-    const G = GROWS[kind], h = VH * R(...(G.tall || [.17, .3])); flowers.push({ x, h, full: h, lean: R(-.2, .2), g: 0, petal: G.petal, shape: Array.isArray(G.shape) ? G.shape[Math.random() * G.shape.length | 0] : G.shape || 'flower', scale: G.scale || 1, pace: G.pace || 1.1, tune: R(0, 1) });
+    const G = GROWS[kind], h = VH * R(...(G.tall || [.17, .3])); plant({ x, h, full: h, lean: R(-.2, .2), g: 0, petal: G.petal, shape: Array.isArray(G.shape) ? G.shape[Math.random() * G.shape.length | 0] : G.shape || 'flower', scale: G.scale || 1, pace: G.pace || 1.1, tune: R(0, 1) });
   }
   const dropSeed = (b, o) => { const x = b.px; fx.push({ kind: 'seed', from: b.kind, petal: GROWS[b.kind].petal, act: 0, dir: 0, speed: 0, px: x, py: b.py + b.size * .3, x0: x, vy: 20, fall: .3, bright: 1, spot: o && o.spot !== undefined ? o.spot : room(x), wob: R(0, 6), owed: 0, fade: 1, ...o }); };
   // Seeds that come a moment after the click: Ember's falling sparks (one takes root), Nova's star, and Dust's pollen, which copies the nearest plant
@@ -583,6 +597,7 @@ async function start() {
     if (sum > 1.5) { slow = sum / n > .0205 ? slow + 1 : 0; sum = n = 0; if (slow >= 2 && level < 3) { level++; slow = 0; resize(); if (level === 3) shown = Math.ceil(want * .55); } }
     requestAnimationFrame(frame);
   }
+  let settling = false;
   function step(dt) {
     now += dt;
     const lights = flock.filter(b => b.kind === 'sol' && b.fade > .1), reach = clamp(Math.min(VW, VH) * .068, 42, 84);
@@ -605,7 +620,7 @@ async function start() {
         f.vy += (VH * f.fall - f.vy) * Math.min(1, dt * 1.4); f.py += f.vy * dt; f.x0 += (f.spot - f.x0) * Math.min(1, dt * (f.pull || .9) * Math.min(1, f.act * 1.5)); f.px = f.x0 + Math.sin(f.act * 3 + f.wob) * 9 * Math.min(1, f.act);
         f.owed += dt * 16 * f.bright; while (f.owed >= 1) { f.owed--; tr.set([f.px + R(-1.5, 1.5), f.py, R(-5, 5), R(-12, 0), ...f.petal.slice(0, 3), now], ti++ % TN * 8); tDirty = true; }
         if (f.py > VH - 5) {
-          if (f.copy) { if (!f.dud) flowers.push({ ...f.copy, x: f.px, h: f.copy.full * R(.58, .74), scale: f.copy.scale * (f.copy.young ? 1 : .74), young: true, g: 0, old: false, lean: R(-.2, .2), tune: R(0, 1) }); }
+          if (f.copy) { if (!f.dud) plant({ ...f.copy, x: f.px, back: 0, h: f.copy.full * R(.58, .74), scale: f.copy.scale * (f.copy.young ? 1 : .74), young: true, g: 0, old: false, lean: R(-.2, .2), tune: R(0, 1) }); }
           else if (!f.dud) sprout(f.from, f.px);
           f.act = 99;
         }
@@ -619,6 +634,8 @@ async function start() {
     for (let i = chills.length; i--;) if ((chills[i].t += dt) > 11) chills.splice(i, 1);
     for (let i = fx.length; i--;) if (fx[i].act > FX[fx[i].kind][0]) fx.splice(i, 1);
     for (let i = flowers.length; i--;) { const q = flowers[i]; q.g += q.old ? -dt * 1.3 : (q.g > .999 ? 0 : (1 - q.g) * Math.min(1, dt * q.pace)); if (q.g < 0) flowers.splice(i, 1); }
+    const front = clamp(VW / 75, 7, 24); let later = 0; settling = false;
+    for (let i = flowers.length; i--;) { const q = flowers[i]; if (q.old) continue; const t = q.shape === 'star' ? 0 : clamp((later++ - front) / front), d = t - q.back, u = q.goal - q.h; if (Math.abs(d) > .004) { q.back += d * Math.min(1, dt * .8); settling = true; } if (Math.abs(u) > .2) { q.h += u * Math.min(1, dt * 1.2); settling = true; } }
     flock.forEach(b => {
       const stay = shown === want || b.rank * want < shown;
       if (b.wait > 0) { if (!stay || (b.wait -= dt) > 0) return; arrive(b); }          // not here yet
@@ -662,17 +679,18 @@ async function start() {
     const lamps = [...sols.map(b => [b.px, b.py, b.reach, (.28 + .95 * b.lit) * b.fade]), ...fx.filter(f => f.kind === 'ember').map(f => [f.px, f.py - 20, vm * .3, clamp(f.act * 2.5) * clamp(2.2 - f.act) * .8]), ...fx.filter(f => f.kind === 'rain').map(f => [f.px, VH * .85, vm * .3, -.8 * wetness(f)]), ...stars.map(f => [f.hx, f.hy, vm * .26, -.55 * f.g * f.g])].sort((a, b) => Math.abs(b[3]) - Math.abs(a[3])).slice(0, 8);
     lightU.fill(0); lamps.forEach((l, j) => lightU.set(l, j * 4));
     u = use('plants'); gl.uniform4fv(u.uLight, lightU); iceU.fill(0); chills.forEach((c, j) => iceU.set([c.x, ...chill(c)], j * 3)); gl.uniform3fv(u.uIce, iceU); gl.uniform3f(u.uCur, mx, my, vm * .2); gl.bindVertexArray(vPlants); gl.drawArrays(gl.POINTS, 0, plantN);
-    const plotDirty = flowers.length !== drawn || flowers.some(f => f.old || f.g < .998) || fx.some(f => f.kind === 'rain') || chills.length > 0 || wasWet; const showers = fx.filter(f => f.kind === 'rain').map(f => [f.px, wetness(f)]); wasWet = showers.length + chills.length > 0; drawn = flowers.length;       // only re-sent while something is growing or going
+    const plotDirty = flowers.length !== drawn || flowers.some(f => f.old || f.g < .998) || fx.some(f => f.kind === 'rain') || chills.length > 0 || settling || wasWet; const showers = fx.filter(f => f.kind === 'rain').map(f => [f.px, wetness(f)]); wasWet = showers.length + chills.length > 0 || settling; drawn = flowers.length;       // only re-sent while something is growing or going
     for (const shape in beds) {
       const [prog, v, n] = beds[shape];
       const set = flowers.filter(f => f.shape === shape); if (!set.length) continue;
       // light adds up, so a crowded bed is drawn a little fainter and never burns out to white
       if (plotDirty) {
-        const d = new Float32Array(set.length * 12), group = LOW.includes(shape) ? LOW : BLOOMS.includes(shape) ? BLOOMS : [shape], crowd = flowers.reduce((t, f) => t + (group.includes(f.shape) ? clamp(f.g) : 0), 0) * 45 / VW, dim = shape === 'star' ? 1 : Math.pow(Math.max(1, crowd), shape === 'plume' ? -.45 : -.7);
+        const d = new Float32Array(set.length * 12), group = LOW.includes(shape) ? LOW : BLOOMS.includes(shape) ? BLOOMS : [shape], crowd = flowers.reduce((t, f) => t + (group.includes(f.shape) ? clamp(f.g) * (1 - .8 * f.back) : 0), 0) * 45 / VW, dim = shape === 'star' ? 1 : Math.pow(Math.max(1, crowd), shape === 'plume' ? -.45 : -.7);
         set.forEach((f, k) => {
           let wet = 0, lit = 0; for (const [x, w] of showers) { const q = (f.x - x) / (vm * .2); wet += w * Math.exp(-q * q); } wet = Math.min(1, wet);
           if (shape !== 'star') for (const o of stars) { const q = (f.x - o.x) / (vm * .17); lit += o.g * Math.exp(-q * q); }
-          d.set([f.x, f.h * (1 + .1 * wet), Math.max(0, f.g), f.lean * (1 - .4 * wet), f.petal[0], f.petal[1], f.petal[2], f.petal[3] * dim * (1 + .8 * wet + .7 * Math.min(1, lit)), icing(f.x), shape === 'star' ? 1 : 0, f.scale, dim], k * 12);
+          const k2 = f.back, p = f.petal, m = .45 * k2, fade = dim * (1 - .74 * k2);
+          d.set([f.x, f.h * (1 + .1 * wet) * (1 - .16 * k2), Math.max(0, f.g), f.lean * (1 - .4 * wet), p[0] + (.45 - p[0]) * m, p[1] + (.6 - p[1]) * m, p[2] + (.78 - p[2]) * m, p[3] * fade * (1 + .8 * wet + .7 * Math.min(1, lit)), icing(f.x), shape === 'star' ? 1 : 0, f.scale * (1 - .16 * k2), fade], k * 12);
         });
         gl.bindBuffer(gl.ARRAY_BUFFER, plot[shape]); gl.bufferData(gl.ARRAY_BUFFER, d, gl.DYNAMIC_DRAW);
       }
