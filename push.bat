@@ -4,7 +4,7 @@ cd /d "%~dp0"
 echo Getting the latest changes from GitHub...
 git pull --ff-only
 if errorlevel 1 goto failed
-git add index.html app.js butterfly.webp src push.bat og-image.png sitemap.xml robots.txt favicon.svg favicon.ico apple-touch-icon.png
+git add index.html app.js butterfly.webp src projects push.bat og-image.png sitemap.xml robots.txt favicon.svg favicon.ico apple-touch-icon.png
 git commit -m "Update site"
 git push
 if errorlevel 1 goto failed

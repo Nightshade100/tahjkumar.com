@@ -696,7 +696,7 @@ const makeFly = () => {
     }
     for (const b of wAttr) b.needsUpdate = true;
   },
-  again() { if (state === 'wait') wait = FIRST; else soon = true; },      // back from the games: a new butterfly after the short wait, not the long one
+  again() { if (state === 'wait') wait = FIRST; else soon = true; },      // back from the projects: a new butterfly after the short wait, not the long one
   takeOff(a) {                                                       // big butterfly leaps: leave its open-winged shape behind in dust
     ghost.matrix.copy(B.matrixWorld); ghost.matrixWorldNeedsUpdate = true;
     ghostMat.uniforms.uA.value = a; ghostMat.uniforms.uT.value = 0; ghostMat.uniforms.uHit.value.set(0, -.5, 0); ghost.visible = true;
@@ -750,8 +750,8 @@ const makeFly = () => {
 };
 let fly = { update() {}, takeOff() {}, again() {}, trail() {} };                            // built once the page is up and idle, well before the first visit
 
-// ---------- 5c. The way in to the games: absorb → pulse → take off → list ----------
-// home → absorb → charge → away → games → back → home. The address gets #games, so the list can be linked to and Back works.
+// ---------- 5c. The way in to the projects: absorb → pulse → take off → list ----------
+// home → absorb → charge → away → games → back → home. The address gets #projects, so the list can be linked to and Back works.
 let homeAt = 0;                                       // when the visitor last came home (0 = page load)
 const seq = { mode: 'home', T: 0, absorbed: false, phase: 0 };
 const pose = { x: 0, y: 0, z: 0, rx: 0, s: 1, q: new THREE.Quaternion(), w: 0 };       // w: how much the flight direction overrides the resting pose
@@ -759,16 +759,17 @@ const AWAY = 1.9, BACK = 2.1, smooth = (a, b, q) => { q = Math.min(1, Math.max(0
 // Flight paths: across (-1..1 of the screen), up (-1..1), depth. Springs up towards you, then straight up and away; home is the same in reverse
 const OUT = [[0, -.04, 0], [.01, .1, .75], [.05, .3, -.8], [.12, .66, -3.4], [.2, 1.5, -6.5]];
 const IN = [[-.2, -1.5, -6.5], [-.12, -.8, -3.6], [-.05, -.28, -1.3], [-.01, -.04, -.2], [0, 0, 0]];
-const wantGames = () => location.hash === '#games';
-// Visitors who ask for reduced motion get no small butterfly to lead, so for them the square opens the games by itself
+if (location.hash === '#games') history.replaceState(null, '', '#projects');      // the old address still works
+const wantGames = () => location.hash === '#projects';
+// Visitors who ask for reduced motion get no small butterfly to lead, so for them the square opens the projects by itself
 if (reduced) cvs.addEventListener('pointerdown', e => {
   const b = cvs.getBoundingClientRect(), [qx, qy] = square();
-  if (seq.mode === 'home' && Math.hypot(e.clientX - b.left - qx, e.clientY - b.top - qy) < Math.max(24, Math.min(VW, VH) * .025)) location.hash = '#games';
+  if (seq.mode === 'home' && Math.hypot(e.clientX - b.left - qx, e.clientY - b.top - qy) < Math.max(24, Math.min(VW, VH) * .025)) location.hash = '#projects';
 });
 const showList = on => document.body.classList.toggle('games', on);
 function begin(mode, absorbed = false) {
   seq.mode = mode; seq.T = 0; seq.absorbed = absorbed;
-  if (mode === 'away') { fly.takeOff(.12); if (!wantGames()) history.pushState(null, '', '#games'); }
+  if (mode === 'away') { fly.takeOff(.12); if (!wantGames()) history.pushState(null, '', '#projects'); }
   if (mode === 'back') { showList(false); homeAt = performance.now() / 1000; fly.again(); }
   if (mode === 'games') { B.visible = false; showList(true); pulseA.value = 0; } else B.visible = true;
 }
