@@ -90,9 +90,7 @@
     .name { animation: none; opacity: 1; transform: none; }          /* there from the very first moment: nothing to wait for */
     .tr { animation-delay: .1s; }
     @keyframes in { to { opacity: 1; transform: none; } }
-    /* Games: revealed when the small butterfly is led to the square (or by the Games link once it has been found, or #games) */
-    .links .secret { display: none; }
-    body.found .secret { display: block; } body.games .secret { display: none; }
+    /* Games: revealed when the small butterfly is led to the square and clicked, or by opening the address with #games */
     #games { position: fixed; inset: 0; z-index: 1; display: grid; place-items: center; padding: calc(var(--pad) * 2 + 24px) var(--pad); overflow-y: auto;
       pointer-events: none; visibility: hidden; transition: visibility 0s .5s; }
     #games .inner { width: min(620px, 100%); }
@@ -123,7 +121,7 @@
       .corner { animation: none; opacity: 1; transform: none; } #stage { transition: none; } }
     @media (max-width: 520px) { .name { font-size: 14px; } .links { gap: 20px; } }
   </style>
-  <script type="module" src="app.js?v=8ec05e19"></script>
+  <script type="module" src="app.js?v=2d48a011"></script>
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="tone" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="gamma" exponent="2.1"/><feFuncG type="gamma" exponent="2.1"/><feFuncB type="gamma" exponent="2.1"/></feComponentTransfer></filter></svg>
@@ -134,7 +132,6 @@
 
   <h1 class="corner tl name">Tahj Kumar</h1>
   <nav class="corner tr links">
-    <a class="secret" href="#games">Games</a>
     <a href="https://x.com/tahjkumar" target="_blank" rel="noopener">X</a>
     <a href="https://www.linkedin.com/in/tahj-kumar-1249a4349/" target="_blank" rel="noopener">LinkedIn</a>
   </nav>

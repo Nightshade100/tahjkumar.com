@@ -418,9 +418,9 @@ function findOnWings(a) {
   }
   return 1 - near / R;
 }
-// The square above the head: lead the small butterfly here and click it. It breathes when one is around and locks on when it is close enough
+// The square above the head: lead the small butterfly here and click it. It breathes faintly when one is around, and locks on as the cursor reaches it with the butterfly in range
 const TIFF = '129,216,208';
-let boxK = 1, lure = 0;                                // boxK: overlay visibility; lure: 0 → 1 as the small butterfly nears the square
+let boxK = 1, lure = 0;                                // boxK: overlay visibility; lure: 0 → 1 as the cursor nears the square with the small butterfly in range
 const square = () => proj(0, .9, 0, 0, flap.value);
 function drawSquare(x, y, hs, t) {
   const hint = fly.here ? .5 + .5 * Math.sin(t * 2.6) : 0, k = Math.max(lure, seq.mode === 'absorb' ? 1 : 0), h = (4 + 3 * k) * hs;
@@ -735,8 +735,9 @@ const makeFly = () => {
     }
     if (steer(dt)) { rest(0); return; }
     const qd = Math.hypot(x - qx, y - qy);
-    armed = seq.mode === 'home' && T > .5 && qd < reach * 3;            // close enough: clicking the square will absorb it
-    lure += ((armed ? 1 : .55 * Math.max(0, Math.min(1, 2 - qd / (reach * 3)))) - lure) * Math.min(1, dt * 8);
+    armed = seq.mode === 'home' && T > .5 && qd < reach * (armed ? 3.6 : 3);            // close enough: clicking the square will absorb it
+    const cd = Math.hypot(mx - qx, my - qy), on = Math.max(24, Math.min(VW, VH) * .025);                 // the square lights up as the cursor nears it, once the butterfly is in range
+    lure += ((armed ? Math.max(0, Math.min(1, 1 - (cd - on) / (reach * 1.6))) : 0) - lure) * Math.min(1, dt * 10);
     phase += dt * (9 + 3.5 * Math.sin(T * .8 + wob) + (near ? 2.5 : 0));                  // flurries of wingbeats, busier near the cursor
     px = x; py = y - Math.sin(phase - .8) * size * .06;                                 // each beat lifts the body
     shed(dt, w);
@@ -759,13 +760,15 @@ const AWAY = 1.9, BACK = 2.1, smooth = (a, b, q) => { q = Math.min(1, Math.max(0
 const OUT = [[0, -.04, 0], [.01, .1, .75], [.05, .3, -.8], [.12, .66, -3.4], [.2, 1.5, -6.5]];
 const IN = [[-.2, -1.5, -6.5], [-.12, -.8, -3.6], [-.05, -.28, -1.3], [-.01, -.04, -.2], [0, 0, 0]];
 const wantGames = () => location.hash === '#games';
-const remember = () => { document.body.classList.add('found'); try { localStorage.setItem('games', '1'); } catch {} };
-try { if (localStorage.getItem('games')) document.body.classList.add('found'); } catch {}
-if (reduced) document.body.classList.add('found');           // no small butterfly to lead, so show the plain link
+// Visitors who ask for reduced motion get no small butterfly to lead, so for them the square opens the games by itself
+if (reduced) cvs.addEventListener('pointerdown', e => {
+  const b = cvs.getBoundingClientRect(), [qx, qy] = square();
+  if (seq.mode === 'home' && Math.hypot(e.clientX - b.left - qx, e.clientY - b.top - qy) < Math.max(24, Math.min(VW, VH) * .025)) location.hash = '#games';
+});
 const showList = on => document.body.classList.toggle('games', on);
 function begin(mode, absorbed = false) {
   seq.mode = mode; seq.T = 0; seq.absorbed = absorbed;
-  if (mode === 'away') { fly.takeOff(.12); remember(); if (!wantGames()) history.pushState(null, '', '#games'); }
+  if (mode === 'away') { fly.takeOff(.12); if (!wantGames()) history.pushState(null, '', '#games'); }
   if (mode === 'back') { showList(false); homeAt = performance.now() / 1000; fly.again(); }
   if (mode === 'games') { B.visible = false; showList(true); pulseA.value = 0; } else B.visible = true;
 }
