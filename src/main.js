@@ -412,7 +412,7 @@ function findOnWings(a) {
   }
   return 1 - near / R;
 }
-// The square above the head: lead the small butterfly here. It breathes when one is around and wakes up as it gets close
+// The square above the head: lead the small butterfly here and click it. It breathes when one is around and locks on when it is close enough
 const TIFF = '129,216,208';
 let boxK = 1, lure = 0;                                // boxK: overlay visibility; lure: 0 → 1 as the small butterfly nears the square
 const square = () => proj(0, .9, 0, 0, flap.value);
@@ -613,7 +613,7 @@ const makeFly = () => {
   let mx = -9999, my = -9999;                                     // cursor (or finger), far away when there is none
   let reach = 50;                                                 // how far it notices the cursor and how wide it loops (separate from its size)
   const measure = () => { const m = Math.min(VW, VH); size = Math.min(56, Math.max(28, m * .045)); reach = Math.min(84, Math.max(42, m * .068)); };
-  function rest(after) { state = 'wait'; wait = soon ? FIRST : GAP - after; soon = false; near = false; F.visible = dust.visible = false; cvs.style.cursor = ''; }
+  function rest(after) { state = 'wait'; wait = soon ? FIRST : GAP - after; soon = false; near = armed = false; F.visible = dust.visible = false; cvs.style.cursor = ''; }
   function launch() {                                              // slip in from a random edge, heading roughly inwards
     measure();
     const e = Math.random() * 4 | 0, k = R(.2, .8);
@@ -655,6 +655,8 @@ const makeFly = () => {
     x += Math.cos(dir) * speed * dt; y += Math.sin(dir) * speed * dt;
     return life <= 0 && !near && (x < -size || x > VW + size || y < -size || y > VH + size);
   }
+  let armed = false;
+  const onSquare = (cx, cy) => { const [qx, qy] = square(); return Math.hypot(cx - qx, cy - qy) < Math.max(24, Math.min(VW, VH) * .025); };
   const over = (cx, cy) => state === 'fly' && Math.hypot(cx - px, cy - py) < Math.max(30, size * .6);
   const xy = e => { const r = cvs.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const gone = () => { mx = my = -9999; };
@@ -664,6 +666,10 @@ const makeFly = () => {
   addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') gone(); });
   cvs.addEventListener('pointerdown', e => {
     [mx, my] = xy(e);
+    if (state === 'fly' && armed && onSquare(mx, my)) {                // the square wins over popping it
+      state = 'absorb'; T = 0; armed = false; from = [px, py]; turnIn = [Math.cos(dir) * speed * .5, Math.sin(dir) * speed * .5]; cvs.style.cursor = '';
+      begin('absorb'); return;
+    }
     if (!over(mx, my)) return;
     const w = 2 * Math.tan(THREE.MathUtils.degToRad(15)) * camera.position.z / VH;       // world units per pixel
     F.updateMatrixWorld();
@@ -673,7 +679,7 @@ const makeFly = () => {
     dust.visible = true; state = 'burst'; T = 0; cvs.style.cursor = '';
   });
   // Compile its shaders quietly first, so its arrival never causes a hitch
-  let r0 = 0, a0 = 0, spin = 1;
+  let from = null, turnIn = null;                                    // where it was, and which way it was moving, when it was called in
   const ready = Promise.all([F, wake, ghost].map(o => renderer.compileAsync(o, camera, scene))).then(() => scene.add(F, wake, ghost));
   return { ready, get here() { return state === 'fly' && T > .5; },
   trail(n) {                                                         // dust shaken off the big butterfly's wings in flight
@@ -704,11 +710,10 @@ const makeFly = () => {
     }
     measure();
     const w = 2 * Math.tan(THREE.MathUtils.degToRad(15)) * camera.position.z / VH, [qx, qy] = square();
-    if (state === 'absorb') {                                          // spirals into the square, shrinking and turning blue
-      const k = Math.min(1, T / 1.15), ox = px, oy = py, rad = r0 * (1 - k) + reach * .55 * Math.sin(Math.PI * Math.pow(k, .8)) * (1 - k * .5);
-      const a = a0 + spin * (2.2 * k + 9 * k * k * k);
-      x = px = qx + Math.cos(a) * rad; y = py = qy + Math.sin(a) * rad;
-      if (T > dt) dir += wrap(Math.atan2(py - oy, px - ox) - dir) * Math.min(1, dt * 16);
+    if (state === 'absorb') {                                          // glides straight into the square, shrinking and turning blue
+      const k = Math.min(1, T / .8), e = k * k * (3 - 2 * k), m = (1 - e) * (1 - e), ox = px, oy = py;
+      x = px = qx + (from[0] - qx) * m * (1 + 2 * e) + turnIn[0] * m * e; y = py = qy + (from[1] - qy) * m * (1 + 2 * e) + turnIn[1] * m * e;
+      if (T > dt) dir += wrap(Math.atan2(qy - oy, qx - ox) - dir) * Math.min(1, dt * 9);
       phase += dt * (14 + 22 * k); speed = Math.min(420, Math.hypot(px - ox, py - oy) / dt) * 1.6; shed(dt, w);
       const shrink = 1 - .9 * k * k * k;
       F.scale.setScalar(size * w / 2.2 * shrink); F.position.set((px - VW / 2) * w, (VH / 2 - py) * w, 0);
@@ -723,13 +728,9 @@ const makeFly = () => {
       return;
     }
     if (steer(dt)) { rest(0); return; }
-    const qd = Math.hypot(x - qx, y - qy), led = near && Math.hypot(mx - qx, my - qy) < reach * 2.2;      // only counts if you bring it here
-    lure += ((led ? Math.max(0, Math.min(1, 1.5 - qd / (reach * 1.8))) : 0) - lure) * Math.min(1, dt * 8);
-    if (led && qd < reach * .75 && T > 1 && seq.mode === 'home') {
-      state = 'absorb'; T = 0; r0 = qd; a0 = Math.atan2(y - qy, x - qx); cvs.style.cursor = '';
-      spin = Math.cos(a0) * Math.sin(dir) - Math.sin(a0) * Math.cos(dir) > 0 ? 1 : -1;      // keep circling the way it was already going
-      begin('absorb'); return;
-    }
+    const qd = Math.hypot(x - qx, y - qy);
+    armed = seq.mode === 'home' && T > .5 && qd < reach * 3;            // close enough: clicking the square will absorb it
+    lure += ((armed ? 1 : .55 * Math.max(0, Math.min(1, 2 - qd / (reach * 3)))) - lure) * Math.min(1, dt * 8);
     phase += dt * (9 + 3.5 * Math.sin(T * .8 + wob) + (near ? 2.5 : 0));                  // flurries of wingbeats, busier near the cursor
     px = x; py = y - Math.sin(phase - .8) * size * .06;                                 // each beat lifts the body
     shed(dt, w);
@@ -737,7 +738,7 @@ const makeFly = () => {
     F.position.set((px - VW / 2) * w, (VH / 2 - py) * w, 0);
     F.rotation.set(.35 + .1 * Math.sin(T * 1.7), .15 * Math.sin(T * 1.1 + wob) + turn * .1, -dir - Math.PI / 2);   // banks into its turns
     bodyMat.uniforms.uA.value = .42 + .62 * Math.sin(phase);
-    cvs.style.cursor = over(mx, my) ? 'pointer' : '';
+    cvs.style.cursor = over(mx, my) || (armed && onSquare(mx, my)) ? 'pointer' : '';
   } };
 };
 let fly = { update() {}, takeOff() {}, again() {}, trail() {} };                            // built once the page is up and idle, well before the first visit
@@ -747,10 +748,10 @@ let fly = { update() {}, takeOff() {}, again() {}, trail() {} };                
 let homeAt = 0;                                       // when the visitor last came home (0 = page load)
 const seq = { mode: 'home', T: 0, absorbed: false, phase: 0 };
 const pose = { x: 0, y: 0, z: 0, rx: 0, s: 1, q: new THREE.Quaternion(), w: 0 };       // w: how much the flight direction overrides the resting pose
-const AWAY = 2.9, BACK = 2.7, smooth = (a, b, q) => { q = Math.min(1, Math.max(0, (q - a) / (b - a))); return q * q * (3 - 2 * q); };
-// Flight paths: across (-1..1 of the screen), up (-1..1), depth. Leaps at you, swings left, sweeps across into the distance, climbs out
-const OUT = [[0, -.04, 0], [-.08, .12, 1], [-.32, .2, -1], [-.2, .16, -4], [.18, .06, -7], [.52, .36, -10], [.7, 1.3, -13]];
-const IN = [[-.75, -1.3, -11], [-.6, -.5, -8.5], [-.1, -.3, -5], [.2, .02, -1.8], [.06, .1, .4], [0, 0, 0]];
+const AWAY = 1.9, BACK = 2.1, smooth = (a, b, q) => { q = Math.min(1, Math.max(0, (q - a) / (b - a))); return q * q * (3 - 2 * q); };
+// Flight paths: across (-1..1 of the screen), up (-1..1), depth. Springs up towards you, then straight up and away; home is the same in reverse
+const OUT = [[0, -.04, 0], [.01, .1, .75], [.05, .3, -.8], [.12, .66, -3.4], [.2, 1.5, -6.5]];
+const IN = [[-.2, -1.5, -6.5], [-.12, -.8, -3.6], [-.05, -.28, -1.3], [-.01, -.04, -.2], [0, 0, 0]];
 const wantGames = () => location.hash === '#games';
 const remember = () => { document.body.classList.add('found'); try { localStorage.setItem('games', '1'); } catch {} };
 try { if (localStorage.getItem('games')) document.body.classList.add('found'); } catch {}
@@ -800,17 +801,17 @@ function sequence(dt, idle) {                                 // sets the pose a
     pose.y = -.1 * c + kick * .03; pose.rx = .14 * c; pose.s = 1 - .03 * c;
     if (q > .55) { begin('away'); seq.phase = seq.u = seq.head = 0; pose.q.copy(B.quaternion); }
   } else if (m === 'away') {
-    const k = seq.u, glide = smooth(.34, .42, k) * (1 - smooth(.5, .6, k));             // a short glide through the turn
-    seq.phase += dt * (T < .16 ? 19 : 25 + 13 * k) * (1 - .55 * glide);
-    flyAlong(OUT, dt, AWAY, 1 - .72 * glide);
+    const k = seq.u;
+    seq.phase += dt * (T < .16 ? 19 : 25 + 13 * k);
+    flyAlong(OUT, dt, AWAY, 1);
     pose.w = smooth(0, .35, T); pose.s = .97 + .03 * smooth(0, .2, T);
     pulseA.value = Math.max(0, 1 - T / 1.5) * (seq.absorbed ? 1 : 0); pulse.value += dt * 2;
     seq.owed = (seq.owed || 0) + dt * 170 * (1 - k); fly.trail(seq.owed | 0); seq.owed %= 1;
-    if (T > 1.25) showList(true);
+    if (T > .95) showList(true);
     if (k >= 1) begin('games');
   } else if (m === 'back') {
     if (reduced) { begin('home'); return; }
-    if (T <= dt * 1.5) { seq.u = 0; seq.phase = 0; seq.head = .4; pose.q.identity(); }
+    if (T <= dt * 1.5) { seq.u = 0; seq.phase = 0; seq.head = .1; pose.q.identity(); }
     const w = smooth(.68, 1, seq.u);
     seq.phase += dt * (34 - 20 * seq.u); flyAlong(IN, dt * (1 - .45 * w), BACK, 1 - .75 * w);
     flap.value += (idle - flap.value) * w; flex.value *= 1 - w; pose.w = 1 - w; pose.y *= 1 - w * w;
