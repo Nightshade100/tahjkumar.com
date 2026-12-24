@@ -32,11 +32,11 @@
     #back { bottom: var(--pad); left: var(--pad); transition: color .3s; } #back::before { content: ""; position: absolute; inset: -14px; }
     #back:hover, #back:focus-visible { color: var(--fg); outline: none; }
     #count { top: var(--pad); right: var(--pad); font: 400 max(12px, 1.5vmin)/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); pointer-events: none; }
-    #hint { bottom: var(--pad); left: 50%; transform: translateX(-50%); white-space: nowrap; pointer-events: none; opacity: 0; animation: show 1s ease 2s forwards; }
+    #hint { bottom: var(--pad); left: 50%; transform: translateX(-50%); white-space: nowrap; pointer-events: none; opacity: 0; animation: show 1s ease 5s forwards; }
     #hint.off { animation: none; opacity: 0; }
     @keyframes show { to { opacity: 1; } }
 
-    /* First time a kind is found: "You found Sol" at the top, "3/10 butterflies found" at the bottom */
+    /* First time a kind is found: "You found Sol" at the top, "3/12 butterflies found" at the bottom */
     .pop { position: fixed; z-index: 3; left: 50%; padding: 14px 28px; border-radius: 999px; white-space: nowrap; pointer-events: none; background: rgba(9, 12, 17, .82); border: 1px solid rgba(200, 225, 255, .2); line-height: 1.2;
       opacity: 0; transform: translate(-50%, var(--from)); filter: blur(6px); visibility: hidden; transition: opacity .5s, transform .6s cubic-bezier(.2,.7,.2,1), filter .5s, visibility 0s .6s; }
     .pop.on { opacity: 1; transform: translate(-50%, 0); filter: none; visibility: visible; transition-delay: 0s; }
@@ -46,7 +46,7 @@
     #nogl { display: none; position: fixed; inset: 0; place-items: center; padding: var(--pad); text-align: center; line-height: 1.5; } .nogl #nogl { display: grid; } .nogl #hint, .nogl #count { display: none; }
     @media (prefers-reduced-motion: reduce) { .pop { --from: 0 !important; transition-duration: .2s; filter: none; } }
   </style>
-  <script type="module" src="garden.js?v=d4787e6b"></script>
+  <script type="module" src="garden.js?v=a661cbda"></script>
 </head>
 <body>
   <canvas id="garden" role="img" aria-label="Glowing butterflies flying over a dark garden. Click one to see what it does"></canvas>
