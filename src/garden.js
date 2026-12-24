@@ -186,7 +186,7 @@ async function start() {
       void main() {
         float g = uF.z, t = aP.x < .5 ? min(aP.y, g) : g, open_ = smoothstep(.62, 1., g); vec2 q = vec2(uF.x + uF.w * uF.y * t * t, uView.y + 4. - uF.y * t);
         if (aP.x > .5) q += aP.yz * 21. * uX.z * uUnit * open_; else if (aP.z != 0.) q += vec2(aP.z, -abs(aP.z) * .55) * 26. * min(1., uX.z) * uUnit * smoothstep(aP.y, aP.y + .3, g);
-        float up = uView.y - q.y; q.x += (sin(uTime * .7 + q.x * .006 + 2.) * .06 + sin(uTime * 1.7 + q.x * .013) * .02) * (1. - uX.x) * up * up / (uView.y * .5);
+        float up = uView.y - q.y; q.x += (sin(uTime * .7 + q.x * .006 + 2.) * .06 + sin(uTime * 1.7 + q.x * .013) * .02) * (1. - uX.x) * up * up / (uView.y * .5) / (1. + uX.y * 2.2 * up * up / (uView.y * uView.y));
         vec3 pc = uX.y > .5 ? .68 + .36 * cos(6.2832 * (uTime * .045 + aP.w * .12 + length(aP.yz) * .22 * step(.5, aP.x) + vec3(0., .36, .68))) : uPetal.rgb;            // Nova's star keeps changing colour
         vec3 c = aP.x < .5 ? mix(vec3(.55), pc, .35) * .55 * min(1., uPetal.a * 1.5) : (aP.x < 1.5 ? mix(pc, vec3(1.), .36 * aP.w) * .95 : vec3(1., .9, .7)) * uPetal.a;
         c = mix(c, vec3(.66, .86, 1.) * (.3 * uX.w + .9 * max(c.r, max(c.g, c.b))), uX.x * .85);
@@ -292,7 +292,7 @@ async function start() {
   const bed = (shape, prog, pts, per) => { plot[shape] = gl.createBuffer(); beds[shape] = [prog, vao([[buf(new Float32Array(pts)), per], [plot[shape], PLOT, true]]), pts.length / per.reduce((a, b) => a + b)]; };
   bed('flower', 'flower', fl, [4]);
   // Nova's star: long and short rays, and a few loose sparks around it
-  const stem = fl.slice(0, 158 * 4), sr = [...stem];
+  const stem = fl.slice(0, 158 * 4), sr = [...stem]; for (let i = 0; i < 150; i++) sr.push(0, i / 150, 0, Math.random());      // a finer stem, since it grows so tall
   for (let k = 0; k < 16; k++) { const long = k % 2 ? .72 : k % 4 ? 1.12 : 1.5; for (let i = 0; i < (k % 2 ? 16 : 34); i++) { const t = Math.random(), w = .085 * (1 - t) * R(-1, 1), a = k * .3927 - 1.5708, q = .12 + long * t; sr.push(1, Math.cos(a) * q - Math.sin(a) * w, Math.sin(a) * q + Math.cos(a) * w, Math.random()); } }
   for (let i = 0; i < 46; i++) { const a = R(0, 6.2832), q = i < 30 ? .16 * Math.sqrt(Math.random()) : R(1, 1.9); sr.push(i < 30 ? 2 : 1, Math.cos(a) * q, Math.sin(a) * q, Math.random()); }
   bed('star', 'flower', sr, [4]);
@@ -501,7 +501,9 @@ async function start() {
   }
   // Each kind keeps its own spacing. A new one looks for a gap close by; if there is none, the nearest of its kind grows a little taller and comes to the front instead
   const ROOM = { grass: 62, clock: 34, plume: 34, sapling: 32, torch: 22, flower: 16 }, family = f => f.shape.startsWith('sapling') ? 'sapling' : f.shape;
-  const feed = (q, by) => { q.goal = Math.max(q.goal, Math.min(q.goal * by, q.top, VH * .55)); };                                      // rain and pollen make a plant a little taller for good, up to a limit
+  // Nova's star: always starts above everything else in the garden, then rain and pollen keep it climbing for good, in smaller steps as it nears the top of the screen
+  const SKY = () => VH * .87, above = () => { const t = Math.max(VH * .34, ...flowers.filter(q => !q.old).map(q => Math.max(q.h, q.goal) + (q.shape === 'star' ? 0 : 26 * q.scale))); return Math.min(t * 1.07 + 12, t + Math.max(0, SKY() - t) * .4); };
+  const feed = (q, by) => { if (q.shape === 'star') { q.goal += Math.max(0, SKY() - q.goal) * (by - 1) * 1.5; return; } q.goal = Math.max(q.goal, Math.min(q.goal * by, q.top, VH * .55)); };                                      // rain and pollen make a plant a little taller for good, up to a limit
   function plant(o) {
     const kin = flowers.filter(q => !q.old && family(q) === family(o)), wide = (ROOM[family(o)] || 0) * clamp(VH / 800, .8, 1.4), free = x => Math.min(1e4, ...kin.map(q => Math.abs(q.x - x)));
     let x = o.x; for (let k = 1; k <= 24 && free(x) < wide; k++) x = clamp(o.x + (k % 2 ? 1 : -1) * k * wide * .11, 24, VW - 24);
@@ -509,10 +511,10 @@ async function start() {
       if (family(o) !== 'flower') { const q = kin.sort((a, b) => Math.abs(a.x - o.x) - Math.abs(b.x - o.x))[0]; feed(q, 1.1); flowers.push(...flowers.splice(flowers.indexOf(q), 1)); return; }
       x = o.x;
     }
-    flowers.push({ ...o, x, goal: o.h, top: o.h * (o.shape === 'star' ? 1.25 : 1.6), back: 0 });
+    flowers.push({ ...o, x, goal: o.h, top: o.h * 1.6, back: 0 });
   }
   function sprout(kind, x) {
-    const G = GROWS[kind], h = VH * R(...(G.tall || [.17, .3])); plant({ x, h, full: h, lean: R(-.2, .2), g: 0, petal: G.petal, shape: Array.isArray(G.shape) ? G.shape[Math.random() * G.shape.length | 0] : G.shape || 'flower', scale: G.scale || 1, pace: G.pace || 1.1, tune: R(0, 1) });
+    const G = GROWS[kind], star = G.shape === 'star', h = Math.max(VH * R(...(G.tall || [.17, .3])), star ? above() : 0); plant({ x, h, full: h, lean: star ? R(-.07, .07) : R(-.2, .2), g: 0, petal: G.petal, shape: Array.isArray(G.shape) ? G.shape[Math.random() * G.shape.length | 0] : G.shape || 'flower', scale: G.scale || 1, pace: G.pace || 1.1, tune: R(0, 1) });
   }
   const dropSeed = (b, o) => { const x = b.px; fx.push({ kind: 'seed', from: b.kind, petal: GROWS[b.kind].petal, act: 0, dir: 0, speed: 0, px: x, py: b.py + b.size * .3, x0: x, vy: 20, fall: .3, bright: 1, spot: o && o.spot !== undefined ? o.spot : room(x), wob: R(0, 6), owed: 0, fade: 1, ...o }); };
   // Seeds that come a moment after the click: Ember's falling sparks (one takes root), Nova's star, and Dust's pollen, which copies the nearest plant
@@ -683,7 +685,7 @@ async function start() {
     gl.viewport(0, 0, cvs.width, cvs.height); gl.clearColor(4 / 255, 5 / 255, 7 / 255, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); ADD();
     const here = flock.filter(b => b.fade > .02), sols = here.filter(b => b.kind === 'sol'), unit = clamp(Math.min(VW, VH) / 800, .72, 1.5), vm = Math.min(VW, VH); let u, i = 0;
     for (const f of fx) if (f.kind === 'nova') { u = use('stars'); gl.uniform4f(u.uA, f.px, f.py, 0, 0); gl.uniform1f(u.uT, f.act); gl.bindVertexArray(vStars); gl.drawArrays(gl.POINTS, 0, SN); }
-    const stars = flowers.filter(f => f.shape === 'star' && f.g > .3).slice(-12); for (const f of stars) { const up = f.h * f.g, x = f.x + f.lean * f.h * f.g * f.g; f.hy = VH + 4 - up; f.hx = x + (Math.sin(now * .7 + x * .006 + 2) * .06 + Math.sin(now * 1.7 + x * .013) * .02) * (1 - icing(f.x)) * up * up / (VH * .5); }        // where each star's head is
+    const stars = flowers.filter(f => f.shape === 'star' && f.g > .3).slice(-12); for (const f of stars) { const up = f.h * f.g, x = f.x + f.lean * f.h * f.g * f.g; f.hy = VH + 4 - up; f.hx = x + (Math.sin(now * .7 + x * .006 + 2) * .06 + Math.sin(now * 1.7 + x * .013) * .02) * (1 - icing(f.x)) * up * up / (VH * .5) / (1 + 2.2 * up * up / (VH * VH)); }        // where each star's head is
     // Everything that lights up the plants: Sol, and Ember while it burns
     const lamps = [...sols.map(b => [b.px, b.py, b.reach, (.28 + .95 * b.lit) * b.fade]), ...fx.filter(f => f.kind === 'ember').map(f => [f.px, f.py - 20, vm * .3, clamp(f.act * 2.5) * clamp(2.2 - f.act) * .8]), ...fx.filter(f => f.kind === 'rain').map(f => [f.px, VH * .85, vm * .3, -.8 * wetness(f)]), ...stars.map(f => [f.hx, f.hy, vm * .26, -.55 * f.g * f.g])].sort((a, b) => Math.abs(b[3]) - Math.abs(a[3])).slice(0, 8);
     lightU.fill(0); lamps.forEach((l, j) => lightU.set(l, j * 4));
