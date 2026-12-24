@@ -198,7 +198,7 @@ async function start() {
         vec2 q = vec2(uF.x + (p.x + lean * p.y * p.y) * uF.y, uView.y + 4. - p.y * uF.y); float up = uView.y - q.y;
         q.x += (sin(uTime * .7 + uF.x * .006) * .07 + sin(uTime * 1.5 + uF.x * .013 + p.y * 2.) * .025) * (1. - uX.x) * up * up / (uView.y * .5);
         float warm = step(aQ.w, -1.5), heat = clamp(-2. - aQ.w, 0., 1.), frost = step(aQ.w, -.5) * (1. - warm), pale = frost, glint = frost * pow(.5 + .5 * sin(uTime * (.7 + 1.1 * aQ.z) + aQ.z * 90.), 26.) * step(.62, fract(aQ.z * 7.7));      // a few specks catch the light
-        vC = vec4((mix(uPetal.rgb, mix(vec3(.72, .95, .82), vec3(1.), pale), .55 * aQ.x) * uPetal.a * (1. - .25 * max(aQ.w, 0.)) * mix(1., .45 + .75 * aQ.x, frost) + vec3(.8, .92, 1.) * glint) * (.9 + .1 * sin(uTime * (.6 + aQ.z) + aQ.z * 40.)) * step(aQ.x, g), 1.);
+        vC = vec4((mix(uPetal.rgb, mix(vec3(.72, .95, .82), vec3(1.), pale), .55 * aQ.x) * uPetal.a * (1. - .25 * max(aQ.w, 0.)) * mix(1., .45 + .75 * aQ.x, frost) + vec3(.8, .92, 1.) * glint * min(1., uPetal.a * 1.6)) * (.9 + .1 * sin(uTime * (.6 + aQ.z) + aQ.z * 40.)) * step(aQ.x, g), 1.);
         if (warm > .5) vC.rgb = mix(uPetal.rgb, vec3(1., .8, .36), heat) * uPetal.a * (.3 + .8 * smoothstep(0., .25, heat)) * (.8 + .2 * sin(uTime * (1.6 + 2. * aQ.z) + aQ.z * 60.)) * step(aQ.x, g);            // Ember's: from deep red to hot yellow, flickering
         vC.rgb = mix(vC.rgb, vec3(.66, .86, 1.) * (step(aQ.x, g) * .2 * uX.w + .95 * max(vC.r, max(vC.g, vC.b))), uX.x * .85);
         gl_PointSize = (1.5 + 1.3 * glint) * uDpr; gl_Position = vec4(q.x / uView.x * 2. - 1., 1. - q.y / uView.y * 2., 0., 1.);
@@ -370,7 +370,7 @@ async function start() {
     bloom: { after: 2.2, petal: [1, .5, .7, 1] }, rain: { after: 3.4, petal: [.3, .58, 1, 1.05] }, sol: { petal: [1, .72, .2, .8] }, twin: { petal: [.62, .42, 1, 1] },
     dust: { petal: [.86, .93, 1, .7], tall: [.12, .17], scale: .7 }, ember: { petal: [1, .2, .08, 1], shape: 'torch', tall: [.2, .27] }, nova: { petal: [.8, .72, 1, 1.15], shape: 'star', tall: [.35, .4], scale: 1.45 },
     leaf: { after: 2.8, petal: [.24, .8, .34, .62], shape: 'plume', tall: [.2, .29] }, snow: { after: 4.2, petal: [.74, .87, 1, .52], shape: 'grass', tall: [.068, .092] },
-    crystal: { after: 1.5, petal: [.5, .78, 1, .8], shape: SAPLINGS, tall: [.12, .165] }, mist: { after: 4.8, petal: [.82, .84, .92, .7], shape: 'clock', tall: [.19, .26] },
+    crystal: { after: 1.5, petal: [.46, .74, 1, .5], shape: SAPLINGS, tall: [.12, .165] }, mist: { after: 4.8, petal: [.8, .84, .95, .42], shape: 'clock', tall: [.19, .26] },
   };
   const flock = [], fx = [], names = Object.keys(KINDS), common = names.filter(k => k !== 'nova');
   const base = () => clamp(Math.min(VW, VH) * .056, 34, 66);
