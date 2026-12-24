@@ -43,10 +43,14 @@
     #you { --from: -14px; top: var(--pad); font-size: clamp(13px, 1.5vmin, 15px); }
     #found { --from: 14px; bottom: var(--pad); font-size: clamp(12px, 1.35vmin, 14px); font-variant-numeric: tabular-nums; transition-delay: 0s; } #found.on { transition-delay: .25s, .25s, .25s, 0s; }
     @media (max-width: 620px) { #you { top: calc(var(--pad) + 34px); } #found { bottom: calc(var(--pad) + 30px); } }          /* clear of the corner text on phones */
+    /* Middle click a butterfly you have already found: its name floats above it */
+    #tag { position: fixed; z-index: 3; left: 0; top: 0; padding: 6px 13px; border-radius: 999px; white-space: nowrap; pointer-events: none; font-size: 13px; line-height: 1.2; will-change: transform;
+      background: rgba(9, 12, 17, .82); border: 1px solid rgba(200, 225, 255, .2); opacity: 0; transition: opacity .25s; }
+    #tag.on { opacity: 1; }
     #nogl { display: none; position: fixed; inset: 0; place-items: center; padding: var(--pad); text-align: center; line-height: 1.5; } .nogl #nogl { display: grid; } .nogl #hint, .nogl #count { display: none; }
     @media (prefers-reduced-motion: reduce) { .pop { --from: 0 !important; transition-duration: .2s; filter: none; } }
   </style>
-  <script type="module" src="garden.js?v=fc535059"></script>
+  <script type="module" src="garden.js?v=12041351"></script>
 </head>
 <body>
   <canvas id="garden" role="img" aria-label="Glowing butterflies flying over a dark garden. Click one to see what it does"></canvas>
@@ -56,6 +60,7 @@
   <div id="hint" class="corner small">Touch a butterfly</div>
   <div id="you" class="pop" role="status">You found <span id="kind"></span></div>
   <div id="found" class="pop" role="status"></div>
+  <div id="tag" role="status"></div>
   <div id="nogl"><p>The garden needs 3D graphics, which this browser has turned off.</p></div>
 </body>
 </html>

@@ -297,12 +297,21 @@ async function start() {
   const under = (x, y) => { let best = null, bd = 1e9; for (const b of flock) { if (b.act >= 0 || b.fade < .5) continue; const d = Math.hypot(x - b.px, y - b.py) - b.size * .25; if (d < Math.max(24, b.size * .4) && d < bd) { bd = d; best = b; } } return best; };
   cvs.addEventListener('pointerdown', e => {
     xy(e); const b = under(mx, my); if (!b) return;
+    if (e.button === 1) { if (seen.includes(b.kind)) label(b); return; }      // middle click: name one they have already found
+    if (e.button !== 0) return;
     const k = b.size / 2.2, dx = (mx - b.px) / k, dy = -(my - b.py) / k, h = b.head, c = Math.cos(-h), s = Math.sin(-h);
     b.hit = b.kind === 'dust' ? [(c * dx - s * dy) * .6, (s * dx + c * dy) * .6] : [dx * .6, dy * .6];
     if (b.kind === 'sol') b.act = 0; else pop(b);
     found(b.kind);
   });
 
+  cvs.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });         // no scroll cursor
+  let tagged = null, tagT = 0;
+  function label(b) { const t = $('tag'); t.textContent = KINDS[b.kind].name; t.style.color = `rgb(${KINDS[b.kind].speck.map(v => v * 255 | 0)})`; tagged = b; tagT = 2.6; follow(); t.classList.add('on'); }
+  function follow() {                                               // the name floats just above its butterfly
+    const t = $('tag'), w = t.offsetWidth / 2 + 8, up = tagged.size * .62 + 10, below = tagged.py - up - 34 < 0;
+    t.style.transform = `translate(${clamp(tagged.px, w, VW - w).toFixed(1)}px, ${(below ? tagged.py + up : tagged.py - up).toFixed(1)}px) translate(-50%, ${below ? '0' : '-100%'})`;
+  }
   function pop(b) {                                                 // the effect stays behind; the butterfly itself is gone, and a new one is on its way
     if (b.kind === 'twin') {                                         // becomes two smaller ones, which part ways and leave by opposite sides
       for (const side of [-1, 1]) fx.push({ ...b, act: 0, side, dir: b.dir, speed: b.speed, phase: b.phase + (side > 0 ? .5 : 0), wob: R(0, 6) });
@@ -401,11 +410,12 @@ async function start() {
           tr.set([b.px - c * bk - s * sd, b.py - s * bk + c * sd, c * R(.02, .22) * b.speed + R(-7, 7), s * R(.02, .22) * b.speed + R(-7, 7) + 5, ...col, now], ti++ % TN * 8); tDirty = true; }
       }
     });
+    if (tagged) { if ((tagT -= dt) <= 0 || tagged.fade < .5) { $('tag').classList.remove('on'); tagged = null; } else follow(); }
     cvs.style.cursor = under(mx, my) ? 'pointer' : '';
   }
   const pack = b => {
-    const K = KINDS[b.kind], sun = .42 + .66 * b.lit, k = b.kind === 'sol' ? [K.tint[0] * sun, K.tint[1] * sun * (.86 + .14 * b.lit), K.tint[2] * sun] : K.tint,      // Sol is a dull amber until it is lit
-      w = b.warm * .55, g = b.kind === 'sol' ? b.lit * 2.3 : b.warm * .5;
+    const K = KINDS[b.kind], mixd = (a, c) => a + (c - a) * Math.min(1, b.lit), k = b.kind === 'sol' ? [mixd(.76, 1.19), mixd(.5, .87), mixd(.05, .46)] : K.tint,      // Sol is a deep gold until it is lit
+      w = b.kind === 'ember' ? 0 : b.warm * .55, g = b.kind === 'sol' ? b.lit * 2.3 : b.kind === 'ember' ? 0 : b.warm * .5;
     return [[b.px, b.py, b.size / 2.2, b.head], [b.rx, b.ry, b.a, b.fade], [k[0] + (1.12 - k[0]) * w, k[1] + (.86 - k[1]) * w, k[2] + (.56 - k[2]) * w, g], [0, Math.max(K.rime || 0, clamp(b.ice * 2.5)), b.kind === 'nova' ? now * .07 % 1 : -1, K.fill || 0]];
   };
   const ADD = () => gl.blendFunc(gl.ONE, gl.ONE), OVER = () => gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -419,7 +429,7 @@ async function start() {
     u = use('plants'); gl.uniform4fv(u.uLight, lightU); gl.uniform3f(u.uCur, mx, my, vm * .2); gl.bindVertexArray(vPlants); gl.drawArrays(gl.POINTS, 0, plantN);
     if (flowers.length) { u = use('flower'); gl.uniform1f(u.uUnit, unit); gl.bindVertexArray(vFlower); for (const f of flowers) { gl.uniform4f(u.uF, f.x, f.h, Math.max(0, f.g), f.lean); gl.uniform4fv(u.uPetal, f.petal); gl.drawArrays(gl.POINTS, 0, fl.length / 4); } }
     const glow = (x, y, r, a, c) => halo.set([x, y, r, a, ...c, 0], i++ * 8);
-    for (const b of sols) glow(b.px, b.py, b.reach * (1 + .1 * b.lit), (.03 + .34 * b.lit) * b.fade * (.94 + .06 * Math.sin(now * 5 + b.wob)), [1, .66, .28]);
+    for (const b of sols) glow(b.px, b.py, b.reach * (1 + .1 * b.lit), (.05 + .32 * b.lit) * b.fade * (.94 + .06 * Math.sin(now * 5 + b.wob)), [1, .66, .28]);
     for (const b of here) { const g = KINDS[b.kind].glow; if (g && i < MAX - 8) glow(b.px, b.py, b.size * 1.7, g[1] * b.fade, g[0]); }
     for (const f of fx) if (i < MAX) { if (f.kind === 'ember') glow(f.px, f.py - 14 * unit, vm * .2, clamp(f.act * 3) * clamp((2.3 - f.act) * .8) * .2, [1, .42, .14]); if (f.kind === 'frost') glow(f.px, f.py, vm * .29 * (1 - Math.exp(-f.act * 5)), clamp(1 - f.act / 1.3) * .24, [.45, .75, 1]); if (f.kind === 'nova') glow(f.px, f.py, vm * (.1 + .5 * (1 - Math.exp(-f.act * 3))), clamp(1 - f.act / 1.4) * .5, [.7, .62, 1]); }
     use('halo'); gl.bindBuffer(gl.ARRAY_BUFFER, haloB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, halo, 0, i * 8); gl.bindVertexArray(vHalo); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, i);
