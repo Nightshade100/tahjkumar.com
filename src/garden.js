@@ -1,6 +1,6 @@
 // Butterfly garden. Plain WebGL, no libraries: every resting butterfly is drawn in one go, effects are worked out on the graphics card.
 import SHARDS from './shards.json';
-import { sound, soundButton, soundLink } from './sound.js';
+import { sound, inBunch, gardenSounds, soundButton, soundLink } from './sound.js';
 
 // tint = wings, speck = trail and name colour, n = how many on a computer, fill = how solid the wings look, glow = [colour, strength]
 const KINDS = {
@@ -418,7 +418,7 @@ async function start() {
   });
   const side = b => b.px / VW * 2 - 1;                              // sounds come from where the butterfly is
   function touch(b) {
-    if (b.side) { sound('twin', { gen: b.gen, pan: side(b) }); split(b); return; }                                // one of Twin's halves: doesn't add to the tally
+    if (b.side) { sound('twin' + b.gen, { pan: side(b) }); split(b); return; }                                // one of Twin's halves: doesn't add to the tally
     const k = b.size / 2.2, dx = (mx - b.px) / k, dy = -(my - b.py) / k, h = b.head, c = Math.cos(-h), s = Math.sin(-h);
     b.hit = b.kind === 'dust' ? [(c * dx - s * dy) * .6, (s * dx + c * dy) * .6] : [dx * .6, dy * .6];
     if (b.kind === 'sol' || b.kind === 'twin') dropSeed(b);            // Twin's halves never reach here, so only its first click drops one
@@ -450,7 +450,7 @@ async function start() {
   function burst({ b, a }) {
     b.net = null; b.tuck = 0; b.size = base() * b.depth; b.hit = [0, 0]; b.dir = a; b.speed = Math.min(VW, VH) * R(.45, 1.1); const x = clamp(b.px + Math.cos(a) * b.speed / 3.5, 30, VW - 30);
     if (b.kind === 'sol' || b.kind === 'twin') dropSeed(b, { spot: room(x) });
-    sound(b.kind, { pan: side(b), vol: .6 }); if (b.kind === 'sol') b.act = 0; else pop(b); found(b.kind);
+    inBunch(b.kind, { pan: side(b) }); if (b.kind === 'sol') b.act = 0; else pop(b); found(b.kind);
   }
   addEventListener('pointermove', e => { if (!net.on || (net.down && e.pointerId !== net.down.id)) return; net.tx = e.clientX; net.ty = e.clientY - lift(e); const d = net.down; if (d && !d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 7) { d.moved = true; if (net.hold && !near(d.x, d.y)) letGo(); if (net.hold) net.hold.mode = 'net'; else net.hold = { x: net.x, y: net.y, list: [], mode: 'net', t: 0 }; } });
   addEventListener('pointerup', e => netUp(e)); addEventListener('pointercancel', e => netUp(e, true));
@@ -581,7 +581,7 @@ async function start() {
   $('no').addEventListener('click', () => { sound('cancel'); sure(false); }); $('yes').addEventListener('click', () => { if (!$('sure').classList.contains('on')) return; sound('clear'); sure(false); clearGarden(); });
   if (matchMedia('(hover: none)').matches) $('how').textContent = 'tap';
   $('net').addEventListener('click', e => { menu(false); sure(false); if (!net.on) { const q = $('net').getBoundingClientRect(); net.x = net.tx = e.clientX || q.left; net.y = net.ty = (e.clientY || q.top) + (small ? 90 : 0); } sound(net.on ? 'netOff' : 'netOn'); toggleNet(!net.on); });
-  soundButton($('sound')); soundLink($('back'), 'back');
+  gardenSounds(); soundButton($('sound')); soundLink($('back'), 'back');
   addEventListener('keydown', e => { if (e.key === 'Escape') { toggleNet(false); menu(false); sure(false); } });
   addEventListener('pointerdown', e => { if (!e.target.closest('#menu, #count')) menu(false); if (!e.target.closest('#sure, #clear')) sure(false); });
   function found(kind) {                                            // first time only: "You found Sol" at the top, the tally at the bottom
