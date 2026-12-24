@@ -414,8 +414,7 @@ async function start() {
     cvs.style.cursor = under(mx, my) ? 'pointer' : '';
   }
   const pack = b => {
-    const K = KINDS[b.kind], mixd = (a, c) => a + (c - a) * Math.min(1, b.lit), k = b.kind === 'sol' ? [mixd(.76, 1.19), mixd(.5, .87), mixd(.05, .46)] : K.tint,      // Sol is a deep gold until it is lit
-      w = b.kind === 'ember' ? 0 : b.warm * .55, g = b.kind === 'sol' ? b.lit * 2.3 : b.kind === 'ember' ? 0 : b.warm * .5;
+    const K = KINDS[b.kind], k = K.tint, w = b.warm * .55, g = b.kind === 'sol' ? .5 + b.lit * 1.6 : b.warm * .5;
     return [[b.px, b.py, b.size / 2.2, b.head], [b.rx, b.ry, b.a, b.fade], [k[0] + (1.12 - k[0]) * w, k[1] + (.86 - k[1]) * w, k[2] + (.56 - k[2]) * w, g], [0, Math.max(K.rime || 0, clamp(b.ice * 2.5)), b.kind === 'nova' ? now * .07 % 1 : -1, K.fill || 0]];
   };
   const ADD = () => gl.blendFunc(gl.ONE, gl.ONE), OVER = () => gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -424,12 +423,12 @@ async function start() {
     const here = flock.filter(b => b.fade > .02), sols = here.filter(b => b.kind === 'sol'), unit = clamp(Math.min(VW, VH) / 800, .72, 1.5), vm = Math.min(VW, VH); let u, i = 0;
     for (const f of fx) if (f.kind === 'nova') { u = use('stars'); gl.uniform4f(u.uA, f.px, f.py, 0, 0); gl.uniform1f(u.uT, f.act); gl.bindVertexArray(vStars); gl.drawArrays(gl.POINTS, 0, SN); }
     // Everything that lights up the plants: Sol, and Ember while it burns
-    const lamps = [...sols.map(b => [b.px, b.py, b.reach, (.07 + 1.2 * b.lit) * b.fade]), ...fx.filter(f => f.kind === 'ember').map(f => [f.px, f.py - 20, vm * .3, clamp(f.act * 2.5) * clamp(2.2 - f.act) * .8])].sort((a, b) => b[3] - a[3]).slice(0, 8);
+    const lamps = [...sols.map(b => [b.px, b.py, b.reach, (.28 + .95 * b.lit) * b.fade]), ...fx.filter(f => f.kind === 'ember').map(f => [f.px, f.py - 20, vm * .3, clamp(f.act * 2.5) * clamp(2.2 - f.act) * .8])].sort((a, b) => b[3] - a[3]).slice(0, 8);
     lightU.fill(0); lamps.forEach((l, j) => lightU.set(l, j * 4));
     u = use('plants'); gl.uniform4fv(u.uLight, lightU); gl.uniform3f(u.uCur, mx, my, vm * .2); gl.bindVertexArray(vPlants); gl.drawArrays(gl.POINTS, 0, plantN);
     if (flowers.length) { u = use('flower'); gl.uniform1f(u.uUnit, unit); gl.bindVertexArray(vFlower); for (const f of flowers) { gl.uniform4f(u.uF, f.x, f.h, Math.max(0, f.g), f.lean); gl.uniform4fv(u.uPetal, f.petal); gl.drawArrays(gl.POINTS, 0, fl.length / 4); } }
     const glow = (x, y, r, a, c) => halo.set([x, y, r, a, ...c, 0], i++ * 8);
-    for (const b of sols) glow(b.px, b.py, b.reach * (1 + .1 * b.lit), (.05 + .32 * b.lit) * b.fade * (.94 + .06 * Math.sin(now * 5 + b.wob)), [1, .66, .28]);
+    for (const b of sols) glow(b.px, b.py, b.reach * (1 + .1 * b.lit), (.1 + .24 * b.lit) * b.fade * (.94 + .06 * Math.sin(now * 5 + b.wob)), [1, .66, .28]);
     for (const b of here) { const g = KINDS[b.kind].glow; if (g && i < MAX - 8) glow(b.px, b.py, b.size * 1.7, g[1] * b.fade, g[0]); }
     for (const f of fx) if (i < MAX) { if (f.kind === 'ember') glow(f.px, f.py - 14 * unit, vm * .2, clamp(f.act * 3) * clamp((2.3 - f.act) * .8) * .2, [1, .42, .14]); if (f.kind === 'frost') glow(f.px, f.py, vm * .29 * (1 - Math.exp(-f.act * 5)), clamp(1 - f.act / 1.3) * .24, [.45, .75, 1]); if (f.kind === 'nova') glow(f.px, f.py, vm * (.1 + .5 * (1 - Math.exp(-f.act * 3))), clamp(1 - f.act / 1.4) * .5, [.7, .62, 1]); }
     use('halo'); gl.bindBuffer(gl.ARRAY_BUFFER, haloB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, halo, 0, i * 8); gl.bindVertexArray(vHalo); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, i);
