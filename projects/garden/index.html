@@ -37,16 +37,16 @@
     @keyframes show { to { opacity: 1; } }
 
     /* First time a kind is found: "You found Sol" at the top, "3/12 butterflies found" at the bottom */
-    .pop { position: fixed; z-index: 3; left: 50%; padding: 14px 28px; border-radius: 999px; white-space: nowrap; pointer-events: none; background: rgba(9, 12, 17, .82); border: 1px solid rgba(200, 225, 255, .2); line-height: 1.2;
+    .pop { position: fixed; z-index: 3; left: 50%; padding: 8px 16px; border-radius: 999px; white-space: nowrap; pointer-events: none; background: rgba(9, 12, 17, .82); border: 1px solid rgba(200, 225, 255, .2); line-height: 1.2;
       opacity: 0; transform: translate(-50%, var(--from)); filter: blur(6px); visibility: hidden; transition: opacity .5s, transform .6s cubic-bezier(.2,.7,.2,1), filter .5s, visibility 0s .6s; }
     .pop.on { opacity: 1; transform: translate(-50%, 0); filter: none; visibility: visible; transition-delay: 0s; }
-    #you { --from: -14px; top: var(--pad); font-size: clamp(19px, 2.6vmin, 26px); letter-spacing: -.015em; }
-    #found { --from: 14px; bottom: var(--pad); font-size: clamp(14px, 1.8vmin, 17px); font-variant-numeric: tabular-nums; transition-delay: 0s; } #found.on { transition-delay: .25s, .25s, .25s, 0s; }
+    #you { --from: -14px; top: var(--pad); font-size: clamp(13px, 1.5vmin, 15px); }
+    #found { --from: 14px; bottom: var(--pad); font-size: clamp(12px, 1.35vmin, 14px); font-variant-numeric: tabular-nums; transition-delay: 0s; } #found.on { transition-delay: .25s, .25s, .25s, 0s; }
     @media (max-width: 620px) { #you { top: calc(var(--pad) + 34px); } #found { bottom: calc(var(--pad) + 30px); } }          /* clear of the corner text on phones */
     #nogl { display: none; position: fixed; inset: 0; place-items: center; padding: var(--pad); text-align: center; line-height: 1.5; } .nogl #nogl { display: grid; } .nogl #hint, .nogl #count { display: none; }
     @media (prefers-reduced-motion: reduce) { .pop { --from: 0 !important; transition-duration: .2s; filter: none; } }
   </style>
-  <script type="module" src="garden.js?v=a661cbda"></script>
+  <script type="module" src="garden.js?v=dec9e157"></script>
 </head>
 <body>
   <canvas id="garden" role="img" aria-label="Glowing butterflies flying over a dark garden. Click one to see what it does"></canvas>

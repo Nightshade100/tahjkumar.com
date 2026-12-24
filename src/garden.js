@@ -3,17 +3,17 @@ import SHARDS from './shards.json';
 
 // tint = wings, speck = trail and name colour, n = how many on a computer, fill = how solid the wings look, glow = [colour, strength]
 const KINDS = {
-  dust:    { name: 'Dust',    tint: [1, 1, 1],          speck: [.62, .93, .9],  n: 5 },
-  crystal: { name: 'Crystal', tint: [.8, .93, 1.06],    speck: [.75, .88, 1],   n: 3 },
-  sol:     { name: 'Sol',     tint: [1.1, .8, .42],     speck: [1, .72, .32],   n: 3 },
-  bloom:   { name: 'Bloom',   tint: [1.08, .62, .8],    speck: [1, .62, .78],   n: 3, fill: .15 },
-  frost:   { name: 'Frost',   tint: [.56, .78, 1.12],   speck: [.62, .82, 1],   n: 3, rime: .45 },
-  ember:   { name: 'Ember',   tint: [1.02, .3, .16],    speck: [1, .45, .2],    n: 3, glow: [[1, .28, .1], .09] },
-  leaf:    { name: 'Leaf',    tint: [.56, .8, .42],     speck: [.6, .82, .45],  n: 3 },
-  ripple:  { name: 'Ripple',  tint: [.74, .94, .91],    speck: [.68, .9, .87],  n: 3, fill: .22 },
-  snow:    { name: 'Snow',    tint: [.98, 1, 1.04],     speck: [.93, .96, 1],   n: 3, fill: .8 },
+  dust:    { name: 'Dust',    tint: [1, 1, 1],          speck: [.62, .93, .9],  n: 4 },
+  crystal: { name: 'Crystal', tint: [.8, .93, 1.06],    speck: [.75, .88, 1],   n: 2 },
+  sol:     { name: 'Sol',     tint: [1.1, .8, .42],     speck: [1, .72, .32],   n: 2 },
+  bloom:   { name: 'Bloom',   tint: [1.08, .62, .8],    speck: [1, .62, .78],   n: 2, fill: .15 },
+  frost:   { name: 'Frost',   tint: [.56, .78, 1.12],   speck: [.62, .82, 1],   n: 2, rime: .45 },
+  ember:   { name: 'Ember',   tint: [.3, .3, .32],      speck: [1, .42, .2],    n: 2, fill: .12, glow: [[1, .28, .1], .1] },
+  leaf:    { name: 'Leaf',    tint: [.56, .8, .42],     speck: [.6, .82, .45],  n: 2 },
+  ripple:  { name: 'Ripple',  tint: [.74, .94, .91],    speck: [.68, .9, .87],  n: 2, fill: .22 },
+  snow:    { name: 'Snow',    tint: [.98, 1, 1.04],     speck: [.93, .96, 1],   n: 2, fill: .8 },
   smoke:   { name: 'Smoke',   tint: [.5, .51, .55],     speck: [.62, .63, .68], n: 2, fill: .3 },
-  firefly: { name: 'Firefly', tint: [.4, .42, .2],      speck: [.78, .95, .35], n: 3, glow: [[.66, .9, .24], .2] },
+  firefly: { name: 'Firefly', tint: [1.04, .47, .1],    speck: [1, .6, .2],     n: 2, glow: [[1, .48, .1], .16] },
   nova:    { name: 'Nova',    tint: [1, 1, 1],          speck: [.8, .72, 1],    n: 0, fill: .2, glow: [[.62, .5, 1], .2] },      // rare: arrives once all the others are found
 };
 const TOTAL = Object.keys(KINDS).length;
@@ -143,7 +143,7 @@ async function start() {
         } else {                                                  // fireflies: wander off, blinking
           float go = 1. - exp(-T * .9), th = T * (.5 + .5 * h1); p = uA.xy + mix(p - uA.xy, vec2(0.), .5);
           p += vec2(sin(th + h2 * 6.28) * 120. + sin(th * 2.3 + h3 * 6.28) * 38. + (h1 - .5) * 190., cos(th * .9 + h3 * 6.28) * 74. + sin(th * 2.9 + h1 * 6.28) * 24. + (h2 - .4) * 90.) * uUnit * go;
-          float blink = pow(.5 + .5 * sin(T * (1.7 + h1 * 1.2) + h2 * 6.28), 2.); a = smoothstep(0., .4, T) * (1. - smoothstep(7.5 + h1 * 1.5, 9. + h1 * 1.5, T)) * (.12 + .88 * mix(1., blink, smoothstep(.5, 1.5, T))); size = 24.; c = vec3(.78, 1., .34);
+          float blink = pow(.5 + .5 * sin(T * (1.7 + h1 * 1.2) + h2 * 6.28), 2.); a = smoothstep(0., .4, T) * (1. - smoothstep(7.5 + h1 * 1.5, 9. + h1 * 1.5, T)) * (.12 + .88 * mix(1., blink, smoothstep(.5, 1.5, T))); size = 24.; c = vec3(1., .6, .2);
         }
         vC = vec4(c, a); vS = vec3(cos(rot), sin(rot), flat_); vK = uKind; gl_PointSize = max(1., size * uUnit * uDpr); gl_Position = vec4(p.x / uView.x * 2. - 1., 1. - p.y / uView.y * 2., 0., a > .002 ? 1. : 0.); if (a <= .002) gl_Position = vec4(2., 2., 2., 1.);
       }`, `${FHEAD} in vec4 vC; in vec3 vS; flat in int vK;
@@ -165,12 +165,12 @@ async function start() {
         o = vec4(vec3(.68, .9, .87) * v * .62, 0.);
       }`],
     flower: [`${COMMON}
-      layout(location=0) in vec4 aP; uniform vec4 uF; uniform float uTime, uUnit; out vec4 vC;                                   // aP: part (0 stem, 1 bloom, 2 heart), x, y, seed · uF: x, height, growth, lean
+      layout(location=0) in vec4 aP; uniform vec4 uF; uniform vec4 uPetal; uniform float uTime, uUnit; out vec4 vC;                                   // aP: part (0 stem, 1 bloom, 2 heart), x, y, seed · uF: x, height, growth, lean
       void main() {
         float g = uF.z, t = aP.x < .5 ? min(aP.y, g) : g, open_ = smoothstep(.62, 1., g); vec2 q = vec2(uF.x + uF.w * uF.y * t * t, uView.y + 4. - uF.y * t);
         if (aP.x > .5) q += aP.yz * 21. * uUnit * open_; else if (aP.z != 0.) q += vec2(aP.z, -abs(aP.z) * .55) * 26. * uUnit * smoothstep(aP.y, aP.y + .3, g);
         float up = uView.y - q.y; q.x += (sin(uTime * .7 + q.x * .006 + 2.) * .06 + sin(uTime * 1.7 + q.x * .013) * .02) * up * up / (uView.y * .5);
-        vec3 c = aP.x < .5 ? vec3(.62, .5, .6) * .55 : aP.x < 1.5 ? mix(vec3(1., .5, .7), vec3(1., .76, .86), aP.w) * .92 : vec3(1., .9, .7);
+        vec3 c = aP.x < .5 ? mix(vec3(.55), uPetal.rgb, .35) * .55 * min(1., uPetal.a * 1.5) : (aP.x < 1.5 ? mix(uPetal.rgb, vec3(1.), .36 * aP.w) * .95 : vec3(1., .9, .7)) * uPetal.a;
         vC = vec4(c * (.82 + .18 * sin(uTime * (1. + aP.w) + aP.w * 40.)) * smoothstep(0., .08, g), 1.); gl_PointSize = (aP.x < .5 ? 1.5 : 1.8) * uDpr; gl_Position = vec4(q.x / uView.x * 2. - 1., 1. - q.y / uView.y * 2., 0., 1.);
       }`, `${FHEAD} in vec4 vC; void main() { ${DOT} o = vec4(vC.rgb * g, 0.); }`],
     stars: [`${COMMON}
@@ -242,7 +242,7 @@ async function start() {
   for (const [t, d] of [[.34, 1], [.52, -1]]) for (let i = 0; i < 34; i++) fl.push(0, t + R(-.02, .02), d * (i + 1) / 34, Math.random());
   for (let i = 0; i < 260; i++) { const a = R(0, 6.2832), e = Math.abs(Math.cos(a * 2.5)) ** .55, q = e * (Math.random() < .5 ? 1 : Math.sqrt(Math.random())); fl.push(1, Math.cos(a) * q, Math.sin(a) * q * .82, Math.random()); }
   for (let i = 0; i < 34; i++) { const a = R(0, 6.2832), q = .2 * Math.sqrt(Math.random()); fl.push(2, Math.cos(a) * q, Math.sin(a) * q * .82, Math.random()); }
-  const vFlower = vao([[buf(new Float32Array(fl)), [4]]]), flowers = [];      // grown by Bloom; the last eight stay
+  const vFlower = vao([[buf(new Float32Array(fl)), [4]]]), flowers = [];      // grown by Bloom and Leaf; the last twenty stay
   const SN = small ? 420 : 900, st = []; for (let i = 0; i < SN; i++) st.push(Math.random(), Math.random() ** 1.15 * .96, Math.random(), Math.random()); const vStars = vao([[buf(new Float32Array(st)), [4]]]);
   const TN = 1400, tr = new Float32Array(TN * 8).fill(-99), trB = buf(tr, true), vTrail = vao([[trB, [4, 4]]]); let ti = 0, tDirty = false;
   const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image); gl.generateMipmap(gl.TEXTURE_2D);
@@ -281,10 +281,12 @@ async function start() {
   // ---------- Butterflies ----------
   // What each kind leaves behind: seconds it lasts, seconds the wings take to go, [shape, how many]
   const FX = { dust: [3.5, .14], crystal: [3, 0], bloom: [11, .2, 0, 30], leaf: [12, .16, 1, 24], snow: [14, .3, 2, 46], frost: [2.8, .12, 3, 60], ember: [2.6, 1.1, 4, 90], smoke: [4.8, 1.3, 5, 300], ripple: [2.8, .6], firefly: [10.6, .35, 6, 13], nova: [14, .5] };
+  const FOLLOWS = ['dust'];                                        // only Dust plays with the cursor
+  const GROWS = { bloom: { after: 2.2, petal: [1, .5, .7, 1] }, leaf: { after: 2.8, petal: [.26, .84, .26, .38] } };      // these two plant a flower where they fall. petal = colour, brightness
   const flock = [], fx = [], names = Object.keys(KINDS), common = names.filter(k => k !== 'nova');
   const base = () => clamp(Math.min(VW, VH) * .056, 34, 66);
-  const hatch = (kind, first) => ({ kind, x: -999, y: 0, wait: 0, dir: 0, turn: 0, speed: 60, depth: kind === 'nova' ? 1.35 : R(.78, 1.5), phase: R(0, 6), wob: R(0, 6), T: R(0, 60), goal: [0, 0], goalT: 0, near: false, act: -1, hit: [0, 0], lit: 0, warm: 0, ice: 0, owed: 0, px: 0, py: 0, a: 0, size: 50, fade: 0, rank: first ? 0 : Math.random() });
-  for (const k of common) for (let i = 0; i < (small ? (k === 'dust' ? 3 : k === 'sol' || k === 'crystal' ? 2 : 1) : KINDS[k].n); i++) flock.push(hatch(k, i === 0));      // at least one of each is always about
+  const hatch = (kind, first) => ({ kind, x: -999, y: 0, wait: 0, dir: 0, turn: 0, speed: 60, depth: kind === 'nova' ? 1.35 : R(.78, 1.5), phase: R(0, 6), wob: R(0, 6), T: R(0, 60), goal: [0, 0], goalT: 0, near: false, act: -1, hit: [0, 0], lit: 0, warm: 0, ice: 0, owed: 0, px: 0, py: 0, a: 0, rx: 0, ry: 0, head: 0, reach: 100, size: 50, fade: 0, rank: first ? 0 : Math.random() });
+  for (const k of common) for (let i = 0; i < (small ? 1 : KINDS[k].n); i++) flock.push(hatch(k, i === 0));      // at least one of each is always about
   const want = flock.length;
   // Everyone arrives from the left or right edge: a trickle when the page opens, then one for each that is popped
   function arrive(b) {
@@ -314,15 +316,15 @@ async function start() {
     b.T += dt; const reach = clamp(Math.min(VW, VH) * .068, 42, 84), pace0 = clamp(VW * .085, 58, 150) * (.7 + .4 * b.depth) * (reduced ? .4 : 1);
     if (b.ice > 0) { b.speed = 0; b.y += 5 * dt; return; }                         // frozen in mid-air
     const drift = Math.sin(b.T * 1.1 + b.wob) * 1.1 + Math.sin(b.T * 2.7 + b.wob * 3) * .8;
-    let tx = mx, ty = my, r = reach, d = Math.hypot(mx - b.x, my - b.y), follow = chasers.includes(b);
+    let tx = mx, ty = my, r = reach, follow = chasers.includes(b); const mine = follow;
     if (!follow && b.kind !== 'sol') for (const l of lights) { const q = Math.hypot(l.x - b.x, l.y - b.y); if (l.lit > .5 && q < l.reach * 1.7) { follow = true; tx = l.x; ty = l.y; r = reach * (1.1 + b.rank * 1.5); break; } }
     let want, agility, pace;
     if (follow) {                                                    // playful arcs around the cursor, or around a lit Sol
       if (!b.near || (b.goalT -= dt) <= 0 || Math.hypot(tx + b.goal[0] - b.x, ty + b.goal[1] - b.y) < reach * .45) {
-        const from = Math.atan2(b.y - ty, b.x - tx), th = Math.random() < .35, a = th ? from + Math.PI + R(-.5, .5) : from + R(.8, 2.4) * (Math.random() < .5 ? -1 : 1), q = r * (th ? R(1.2, 2.1) : R(.6, 2));
+        const from = Math.atan2(b.y - ty, b.x - tx), th = Math.random() < (mine ? .4 : .35), a = th ? from + Math.PI + R(-.5, .5) : from + R(.8, 2.4) * (Math.random() < .5 ? -1 : 1), q = r * (th ? R(1.2, 2.1) : R(mine ? .5 : .6, 2));
         b.goal = [Math.cos(a) * q, Math.sin(a) * q]; b.goalT = R(.6, 1.4);
       }
-      b.near = true; const gx = clamp(tx + b.goal[0], 30, VW - 30), gy = clamp(ty + b.goal[1], 30, VH - 30); want = wrap(Math.atan2(gy - b.y, gx - b.x) - b.dir) * 4.5 + drift * .5; agility = 5.2; pace = 1.2;
+      b.near = true; const gx = clamp(tx + b.goal[0], 30, VW - 30), gy = clamp(ty + b.goal[1], 30, VH - 30); want = wrap(Math.atan2(gy - b.y, gx - b.x) - b.dir) * 4.5 + drift * .5; agility = 5.2; pace = mine ? clamp(VW * .1, 70, 190) * (reduced ? .4 : 1) / pace0 * (1.15 + .25 * Math.sin(b.T * 2.3 + b.wob)) : 1.2;
     } else {
       b.near = false; const m = Math.min(VW, VH) * .14, low = VH * .8, out = Math.max(m - b.x, b.x - (VW - m), m - b.y, b.y - low, 0) / m;
       want = drift + wrap(Math.atan2(VH * .42 - b.y, VW / 2 - b.x) - b.dir) * 4 * Math.min(1, out); agility = 2.8; pace = 1 + .18 * Math.sin(b.T * 1.6 + b.wob);
@@ -362,11 +364,12 @@ async function start() {
   function step(dt) {
     now += dt;
     const lights = flock.filter(b => b.kind === 'sol' && b.fade > .1), reach = clamp(Math.min(VW, VH) * .068, 42, 84);
-    const chasers = flock.filter(b => b.act < 0 && Math.hypot(mx - b.x, my - b.y) < reach * (b.chase ? 4.5 : 3)).sort((a, b) => (b.chase | 0) - (a.chase | 0)).slice(0, 3);      // only a few follow the cursor at once
+    const chasers = flock.filter(b => FOLLOWS.includes(b.kind) && b.fade > .5 && b.act < 0 && Math.hypot(mx - b.x, my - b.y) < reach * (b.chase ? 4.5 : 3));      // notices the cursor within 3, lets go past 4.5, like the homepage
     for (const b of flock) b.chase = chasers.includes(b);
     for (const f of fx) {
       f.act += dt; f.speed *= Math.exp(-dt * 3.5); f.px += Math.cos(f.dir) * f.speed * dt; f.py += Math.sin(f.dir) * f.speed * dt;
-      if (f.kind === 'bloom' && !f.seedling && f.act > 2.2) { f.seedling = true; if (flowers.length >= 8) flowers.find(q => !q.old) && (flowers.find(q => !q.old).old = true); flowers.push({ x: clamp(f.px + R(-30, 30), 30, VW - 30), h: VH * R(.17, .3), lean: R(-.2, .2), g: 0 }); }
+      if (GROWS[f.kind] && !f.seedling && f.act > GROWS[f.kind].after) { f.seedling = true; if (flowers.filter(q => !q.old).length >= 20) flowers.find(q => !q.old).old = true; let x = 0, room = -1; for (let k = 0; k < 14 && room < 46; k++) { const c = clamp(f.px + R(-30, 30) * (1 + k * .5), 30, VW - 30), d = Math.min(99, ...flowers.map(q => Math.abs(q.x - c))); if (d > room) { room = d; x = c; } }      // the clearest spot nearby
+        flowers.push({ x, h: VH * R(.17, .3), lean: R(-.2, .2), g: 0, petal: GROWS[f.kind].petal }); }
     }
     for (let i = fx.length; i--;) if (fx[i].act > FX[fx[i].kind][0]) fx.splice(i, 1);
     for (let i = flowers.length; i--;) { const q = flowers[i]; q.g += q.old ? -dt * .5 : (1 - q.g) * Math.min(1, dt * 1.1); if (q.g < 0) flowers.splice(i, 1); }
@@ -404,7 +407,7 @@ async function start() {
     const lamps = [...sols.map(b => [b.px, b.py, b.reach, (.28 + .95 * b.lit) * b.fade]), ...fx.filter(f => f.kind === 'ember').map(f => [f.px, f.py - 20, vm * .3, clamp(f.act * 2.5) * clamp(2.2 - f.act) * .8])].sort((a, b) => b[3] - a[3]).slice(0, 8);
     lightU.fill(0); lamps.forEach((l, j) => lightU.set(l, j * 4));
     u = use('plants'); gl.uniform4fv(u.uLight, lightU); gl.uniform3f(u.uCur, mx, my, vm * .2); gl.bindVertexArray(vPlants); gl.drawArrays(gl.POINTS, 0, plantN);
-    if (flowers.length) { u = use('flower'); gl.uniform1f(u.uUnit, unit); gl.bindVertexArray(vFlower); for (const f of flowers) { gl.uniform4f(u.uF, f.x, f.h, Math.max(0, f.g), f.lean); gl.drawArrays(gl.POINTS, 0, fl.length / 4); } }
+    if (flowers.length) { u = use('flower'); gl.uniform1f(u.uUnit, unit); gl.bindVertexArray(vFlower); for (const f of flowers) { gl.uniform4f(u.uF, f.x, f.h, Math.max(0, f.g), f.lean); gl.uniform4fv(u.uPetal, f.petal); gl.drawArrays(gl.POINTS, 0, fl.length / 4); } }
     const glow = (x, y, r, a, c) => halo.set([x, y, r, a, ...c, 0], i++ * 8);
     for (const b of sols) glow(b.px, b.py, b.reach * (1 + .1 * b.lit), (.1 + .24 * b.lit) * b.fade * (.94 + .06 * Math.sin(now * 5 + b.wob)), [1, .66, .28]);
     for (const b of here) { const g = KINDS[b.kind].glow; if (g && i < MAX - 8) glow(b.px, b.py, b.size * 1.7, g[1] * b.fade * (b.kind === 'firefly' ? .55 + .45 * Math.sin(now * 2.2 + b.wob) : 1), g[0]); }
