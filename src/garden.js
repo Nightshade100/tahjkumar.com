@@ -83,7 +83,7 @@ async function start() {
           vec2 away = c.xy - uHit; away /= max(length(away), .2);
           off = vec3((away * 1.5 + aR.xy * 1.1) * (.6 + 1.1 * seed) * e, aR.z * e * 1.5); off.y -= .95 * uT * uT * (.7 + .6 * seed) / (1. + .12 * uT * uT);
           air = smoothstep(0., .12, uT); gone = smoothstep(1. + seed * .7, 2. + seed * .9, uT);
-          float lt = uT; if (seed > .82) {                          // these ones land where the crystals will grow
+          float lt = uT; if (seed > .82) {                          // these ones land where the sapling will grow
             float H = (uLand.y - uA.y) / uA.z + c.y, G = uView.y * 1.15 / uA.z, tl = sqrt(2. * max(H, .1) / G); lt = min(uT, tl);
             off = vec3(mix(off.x, (uLand.x - uA.x + aR.x * 24.) / uA.z - c.x, smoothstep(0., 1., lt / tl)), -.5 * G * lt * lt, -c.z); gone = smoothstep(1.9, 2.8, uT);
           }
@@ -196,9 +196,10 @@ async function start() {
       void main() {
         float g = clamp((uF.z - aQ.y) / (1. - aQ.y), 0., 1.) * 1.02, lean = uF.w; vec2 p = aP.xy + aP.zw * smoothstep(aQ.x, aQ.x + .28, g * 1.28);
         vec2 q = vec2(uF.x + (p.x + lean * p.y * p.y) * uF.y, uView.y + 4. - p.y * uF.y); float up = uView.y - q.y;
-        q.x += (sin(uTime * .7 + uF.x * .006) * .07 + sin(uTime * 1.5 + uF.x * .013 + p.y * 2.) * .025) * (1. - uX.x) * step(-1.5, aQ.w) * up * up / (uView.y * .5);
-        float frost = step(aQ.w, -.5) * step(-2.5, aQ.w), pale = step(aQ.w, -.5), glint = frost * pow(.5 + .5 * sin(uTime * (.7 + 1.1 * aQ.z) + aQ.z * 90.), 26.) * step(.62, fract(aQ.z * 7.7));      // a few specks catch the light
+        q.x += (sin(uTime * .7 + uF.x * .006) * .07 + sin(uTime * 1.5 + uF.x * .013 + p.y * 2.) * .025) * (1. - uX.x) * up * up / (uView.y * .5);
+        float warm = step(aQ.w, -1.5), heat = clamp(-2. - aQ.w, 0., 1.), frost = step(aQ.w, -.5) * (1. - warm), pale = frost, glint = frost * pow(.5 + .5 * sin(uTime * (.7 + 1.1 * aQ.z) + aQ.z * 90.), 26.) * step(.62, fract(aQ.z * 7.7));      // a few specks catch the light
         vC = vec4((mix(uPetal.rgb, mix(vec3(.72, .95, .82), vec3(1.), pale), .55 * aQ.x) * uPetal.a * (1. - .25 * max(aQ.w, 0.)) * mix(1., .45 + .75 * aQ.x, frost) + vec3(.8, .92, 1.) * glint) * (.9 + .1 * sin(uTime * (.6 + aQ.z) + aQ.z * 40.)) * step(aQ.x, g), 1.);
+        if (warm > .5) vC.rgb = mix(uPetal.rgb, vec3(1., .8, .36), heat) * uPetal.a * (.3 + .8 * smoothstep(0., .25, heat)) * (.8 + .2 * sin(uTime * (1.6 + 2. * aQ.z) + aQ.z * 60.)) * step(aQ.x, g);            // Ember's: from deep red to hot yellow, flickering
         vC.rgb = mix(vC.rgb, vec3(.66, .86, 1.) * (step(aQ.x, g) * .2 * uX.w + .95 * max(vC.r, max(vC.g, vC.b))), uX.x * .85);
         gl_PointSize = (1.5 + 1.3 * glint) * uDpr; gl_Position = vec4(q.x / uView.x * 2. - 1., 1. - q.y / uView.y * 2., 0., 1.);
       }`, `${FHEAD} in vec4 vC; void main() { ${DOT} o = vec4(vC.rgb * g, 0.); }`],
@@ -275,39 +276,56 @@ async function start() {
   const flowers = [], chills = [], PLOT = [4, 4, 4], plot = {}, beds = {};      // everything visitors grow, no limit: each kind is drawn in one go
   const bed = (shape, prog, pts, per) => { plot[shape] = gl.createBuffer(); beds[shape] = [prog, vao([[buf(new Float32Array(pts)), per], [plot[shape], PLOT, true]]), pts.length / per.reduce((a, b) => a + b)]; };
   bed('flower', 'flower', fl, [4]);
-  // Ember's fire lily: six long pointed petals that curl at the tips, with stamens. Nova's star: long and short rays, and a few loose sparks around it
-  const stem = fl.slice(0, 158 * 4), ly = [...stem], sr = [...stem];
-  for (let k = 0; k < 6; k++) for (let i = 0; i < 52; i++) { const t = Math.random(), w = .25 * Math.sin(Math.PI * t ** .75) * (Math.random() < .62 ? Math.sign(R(-1, 1)) : R(-1, 1)), a = k * 1.0472 + .3 + .3 * t * t, q = .1 + 1.22 * t; ly.push(1, Math.cos(a) * q - Math.sin(a) * w, (Math.sin(a) * q + Math.cos(a) * w) * .8, Math.random() * (1 - t * .5)); }
-  for (let k = 0; k < 6; k++) for (let i = 0; i < 9; i++) { const a = k * 1.0472 + .82, q = i < 5 ? .1 + i * .09 : .5 + R(-.04, .04); ly.push(2, Math.cos(a) * q, Math.sin(a) * q * .8 - .04, Math.random()); }
+  // Nova's star: long and short rays, and a few loose sparks around it
+  const stem = fl.slice(0, 158 * 4), sr = [...stem];
   for (let k = 0; k < 16; k++) { const long = k % 2 ? .72 : k % 4 ? 1.12 : 1.5; for (let i = 0; i < (k % 2 ? 16 : 34); i++) { const t = Math.random(), w = .085 * (1 - t) * R(-1, 1), a = k * .3927 - 1.5708, q = .12 + long * t; sr.push(1, Math.cos(a) * q - Math.sin(a) * w, Math.sin(a) * q + Math.cos(a) * w, Math.random()); } }
   for (let i = 0; i < 46; i++) { const a = R(0, 6.2832), q = i < 30 ? .16 * Math.sqrt(Math.random()) : R(1, 1.9); sr.push(i < 30 ? 2 : 1, Math.cos(a) * q, Math.sin(a) * q, Math.random()); }
-  bed('lily', 'flower', ly, [4]); bed('star', 'flower', sr, [4]);
+  bed('star', 'flower', sr, [4]);
   // (stalk, reach of the leaf from it, how far along, delay, seed, kind of plant)
-  // The same feathery plant as in the background: one stalk with pairs of arching leaves that shorten towards the top
-  const fe = []; for (let i = 0; i < 130; i++) fe.push(0, i / 130, 0, 0, i / 130, 0, Math.random(), 0);
-  for (let k = 1; k <= 8; k++) for (const sd of [-1, 1]) for (let i = 1; i <= 30; i++) { const t = i / 30, l = .34 * (1 - k / 10); fe.push(0, k / 9, sd * l * t * .85, l * t * .75 - l * t * t * .45, k / 9, 0, Math.random(), t); }
-  bed('fern', 'fern', fe, [4, 4]);                                  // grown by Leaf
   // Frosted grass: a low patch of fine blades that spreads outwards from the middle
   const gs = []; for (let k = 0; k < 46; k++) {
     const u = (k + R(.1, .9)) / 46 * 2 - 1, x = Math.sign(u) * Math.abs(u) ** 1.15 * 1.75, tall = R(.5, 1) * (1 - .5 * u * u), bend = R(-.34, .34) + u * .16, late = Math.min(.6, Math.abs(u) * .6), m = Math.round(tall * 34);
     for (let i = 0; i <= m; i++) { const t = i / m; gs.push(x + bend * t * t, tall * (t - .12 * Math.abs(bend) * t * t), 0, 0, t, late, Math.random(), -1); }
   }
   bed('grass', 'fern', gs, [4, 4]);                                 // grown by Snow
-  // Crystal's cluster: a few leaning six-sided points. Mist's mushrooms: four thin stalks with domed caps
-  const cs = []; for (const [x, a, tall, w, late] of [[0, .05, 1, .15, 0], [-.2, -.32, .7, .12, .16], [.22, .36, .62, .125, .24], [-.4, -.66, .4, .09, .36], [.42, .72, .36, .085, .42], [.07, .16, .45, .1, .3]]) {
-    const at = (u, v) => { const p = u * w, q = v * tall; cs.push(x + p * Math.cos(a) + q * Math.sin(a), q * Math.cos(a) - p * Math.sin(a), 0, 0, clamp(v), late, Math.random(), -2); }, side = (u0, v0, u1, v1) => { const n = Math.ceil(Math.hypot((u1 - u0) * w, (v1 - v0) * tall) * 62); for (let i = 0; i <= n; i++) { const t = i / n; at(u0 + (u1 - u0) * t, v0 + (v1 - v0) * t); } };
-    side(-1, 0, -1, .74); side(1, 0, 1, .7); side(.25, 0, .25, .64); side(-1, .74, .1, 1); side(1, .7, .1, 1); side(.25, .64, .1, 1); side(-1, .74, .25, .64); side(.25, .64, 1, .7);
-    for (let i = 0; i < 26 * tall; i++) at(R(.25, 1), R(0, .68));
+  const pt = (o, x, y, on, late, w) => o.push(x, y, 0, 0, clamp(on), late, Math.random(), w);
+  // Crystal's glass sapling: a fine branching tree with sparkling tips, in three different shapes
+  const SAPLINGS = ['sapling0', 'sapling1', 'sapling2'];
+  for (const name of SAPLINGS) {
+    const o = [], branch = (x, y, a, l, d) => {
+      const x1 = x + Math.sin(a) * l, y1 = y + Math.cos(a) * l, bow = R(-.07, .07), n = Math.ceil(l * 82), on = (5 - d) * .15;
+      for (let i = 0; i <= n; i++) { const t = i / n, b = Math.sin(Math.PI * t) * bow * l * 2; pt(o, x + (x1 - x) * t + Math.cos(a) * b, y + (y1 - y) * t - Math.sin(a) * b, on + .14 * t, 0, -1); }
+      if (!d) { for (let i = 0; i < 4; i++) pt(o, x1 + R(-.018, .018), y1 + R(-.018, .018), 1, 0, -1); return; }
+      const many = d < 4 && Math.random() < .25 ? 3 : 2; for (let k = 0; k < many; k++) branch(x1, y1, a * .84 + (many === 2 ? (k ? 1 : -1) * R(.2, .48) : (k - 1) * .46), l * R(.64, .82), d - 1);
+    };
+    branch(0, 0, R(-.06, .06), .3, 5); bed(name, 'fern', o, [4, 4]);
   }
-  bed('crystal', 'fern', cs, [4, 4]);
-  const ms = []; for (const [x, tall, cap, late, lean] of [[0, 1, .34, 0, .06], [-.42, .66, .26, .14, -.1], [.4, .74, .28, .2, .12], [.72, .4, .18, .34, .1]]) {
-    const put = (dx, dy, on, c) => ms.push(x + lean * on * on, tall * on, dx, dy, c, late, Math.random(), -3);
-    for (const e of [-1, 1]) for (let i = 0; i <= 26 * tall; i++) { const t = i / (26 * tall); put(e * (.035 + .02 * (1 - t)), 0, t, t * .7); }
-    for (let i = 0; i <= 44; i++) { const a = Math.PI * i / 44; put(Math.cos(a) * cap, Math.sin(a) * cap * .82 - .03, 1, .74); }
-    for (let i = 0; i <= 30; i++) { const a = Math.PI * i / 30; put(Math.cos(a) * cap, -Math.sin(a) * cap * .2 - .03, 1, .7); }
-    for (let i = 0; i < 40; i++) { const a = R(.1, 3.04), q = Math.sqrt(Math.random()) * .92; put(Math.cos(a) * cap * q, Math.sin(a) * cap * .82 * q - .03, 1, .6); }
+  // Mist's dandelion clocks: three round puffs of fine spokes, each ending in a tiny tuft
+  const cl = []; for (const [x, H, q, bend, late] of [[0, .8, .17, .05, 0], [-.2, .5, .125, -.08, .16], [.2, .6, .1, .1, .26]]) {
+    const cx = x + bend; for (let i = 0; i <= 90 * H; i++) { const t = i / (90 * H); pt(cl, x + bend * t * t, H * t, t * .35, late, -1); }
+    for (let k = 0; k < 46; k++) { const a = k * 2.39996, z = 1 - 2 * (k + .5) / 46, c = Math.cos(a) * Math.sqrt(1 - z * z); for (let i = 3; i <= 8; i++) pt(cl, cx + c * q * i / 9, H + z * q * i / 9, .4, late, -1); for (let i = 0; i < 7; i++) { const b = R(0, 6.2832), d = R(.1, .22) * q; pt(cl, cx + c * q + Math.cos(b) * d, H + z * q + Math.sin(b) * d, .8, late, -1); } }
+    for (let i = 0; i < 16; i++) { const b = R(0, 6.2832), d = .16 * q * Math.sqrt(Math.random()); pt(cl, cx + Math.cos(b) * d, H + Math.sin(b) * d, .7, late, -1); }
   }
-  bed('shroom', 'fern', ms, [4, 4]);
+  bed('clock', 'fern', cl, [4, 4]);
+  // Leaf's plumes: three arching stems with loose feathery heads, every strand a little different
+  const pl = []; for (const [x, H, bend, late] of [[0, 1, .2, 0], [-.04, .78, -.26, .12], [.05, .66, .4, .22]]) {
+    const at = t => [x + bend * t ** 2.2, H * (t - .1 * t ** 4)]; for (let i = 0; i <= 90 * H; i++) { const t = i / (90 * H); pl.push(...at(t), 0, 0, t * .6, late, Math.random(), 0); }
+    for (let k = 0; k < 74; k++) {
+      const v = Math.random(), t = .5 + .5 * v, [px, py] = at(t), sd = Math.random() < .5 ? -1 : 1, l = H * .19 * Math.sin(Math.PI * (.14 + .8 * v)) * R(.45, 1.2), out = R(.25, .75), sag = R(.35, 1), n = 5 + Math.round(l * 40);
+      for (let i = 1; i <= n; i++) { const u = (i + R(-.35, .35)) / n; pl.push(px, py, sd * l * u * out + bend * l * u * .8, l * u * (.95 - sag * u), t * .86, late, Math.random(), u); }
+    }
+  }
+  bed('plume', 'fern', pl, [4, 4]);
+  // Ember's torch flowers: tapering spikes of tiny hanging tubes, red at the tip and hot yellow below (-2 and under = how hot)
+  const to = [], hot = (x, y, on, heat, late) => to.push(x, y, 0, 0, clamp(on), late, Math.random(), -2 - clamp(heat, 0, .99));
+  for (const [x, H, b, late] of [[0, .62, .03, 0], [-.13, .44, -.1, .15], [.13, .34, .1, .24]]) {
+    for (let i = 0; i <= 90 * H; i++) { const t = i / (90 * H); hot(x + b * t * t, H * t, t * .5, .02, late); }
+    for (let k = 0; k < 120; k++) {
+      const v = Math.random() ** .85, a = R(-1, 1), w = (.062 * (1 - v) ** .55 * (H / .62) ** .6 + .008) * R(.85, 1.12), drop = R(.028, .042) * (1.2 - v);
+      for (let i = 0; i < 5; i++) { const u = i / 4; hot(x + b + b * v * .7 + a * w * (.35 + .65 * u), H + v * H * .56 - u * drop - Math.abs(a) * .01, .6 + .4 * v, (1 - v) * 1.15 - .1 + .12 * u, late); }
+    }
+  }
+  bed('torch', 'fern', to, [4, 4]);
   const SN = small ? 420 : 900, st = []; for (let i = 0; i < SN; i++) st.push(Math.random(), Math.random() ** 1.15 * .96, Math.random(), Math.random()); const vStars = vao([[buf(new Float32Array(st)), [4]]]);
   const TN = 1400, tr = new Float32Array(TN * 8).fill(-99), trB = buf(tr, true), vTrail = vao([[trB, [4, 4]]]); let ti = 0, tDirty = false;
   const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image); gl.generateMipmap(gl.TEXTURE_2D);
@@ -350,9 +368,9 @@ async function start() {
   // What grows where each one lands. petal = colour and brightness, tall = height as a share of the screen, after = seconds until it sprouts by itself; the others drop a seed
   const GROWS = {
     bloom: { after: 2.2, petal: [1, .5, .7, 1] }, rain: { after: 3.4, petal: [.3, .58, 1, 1.05] }, sol: { petal: [1, .72, .2, .8] }, twin: { petal: [.62, .42, 1, 1] },
-    dust: { petal: [.86, .93, 1, .7], tall: [.12, .17], scale: .7 }, ember: { petal: [1, .2, .1, 1.15], shape: 'lily', tall: [.2, .29], scale: 1.15 }, nova: { petal: [.8, .72, 1, 1.15], shape: 'star', tall: [.35, .4], scale: 1.45 },
-    leaf: { after: 2.8, petal: [.26, .78, .36, .5], shape: 'fern' }, snow: { after: 4.2, petal: [.74, .87, 1, .52], shape: 'grass', tall: [.068, .092] },
-    crystal: { after: 1.5, petal: [.46, .76, 1, 1.05], shape: 'crystal', tall: [.09, .118] }, mist: { after: 4.8, petal: [.9, .8, .7, .85], shape: 'shroom', tall: [.066, .084] },
+    dust: { petal: [.86, .93, 1, .7], tall: [.12, .17], scale: .7 }, ember: { petal: [1, .2, .08, 1], shape: 'torch', tall: [.2, .27] }, nova: { petal: [.8, .72, 1, 1.15], shape: 'star', tall: [.35, .4], scale: 1.45 },
+    leaf: { after: 2.8, petal: [.24, .8, .34, .62], shape: 'plume', tall: [.2, .29] }, snow: { after: 4.2, petal: [.74, .87, 1, .52], shape: 'grass', tall: [.068, .092] },
+    crystal: { after: 1.5, petal: [.5, .78, 1, .8], shape: SAPLINGS, tall: [.12, .165] }, mist: { after: 4.8, petal: [.82, .84, .92, .7], shape: 'clock', tall: [.19, .26] },
   };
   const flock = [], fx = [], names = Object.keys(KINDS), common = names.filter(k => k !== 'nova');
   const base = () => clamp(Math.min(VW, VH) * .056, 34, 66);
@@ -410,16 +428,16 @@ async function start() {
     return x;
   }
   function sprout(kind, x) {
-    const G = GROWS[kind], h = VH * R(...(G.tall || [.17, .3])); flowers.push({ x, h, full: h, lean: R(-.2, .2) * (G.shape === 'crystal' ? 0 : 1), g: 0, petal: G.petal, shape: G.shape || 'flower', scale: G.scale || 1, tune: R(0, 1) });
+    const G = GROWS[kind], h = VH * R(...(G.tall || [.17, .3])); flowers.push({ x, h, full: h, lean: R(-.2, .2), g: 0, petal: G.petal, shape: Array.isArray(G.shape) ? G.shape[Math.random() * G.shape.length | 0] : G.shape || 'flower', scale: G.scale || 1, tune: R(0, 1) });
   }
   const dropSeed = (b, o) => { const x = b.px; fx.push({ kind: 'seed', from: b.kind, petal: GROWS[b.kind].petal, act: 0, dir: 0, speed: 0, px: x, py: b.py + b.size * .3, x0: x, vy: 20, fall: .3, bright: 1, spot: o && o.spot !== undefined ? o.spot : room(x), wob: R(0, 6), owed: 0, fade: 1, ...o }); };
   // Seeds that come a moment after the click: Ember's falling sparks (one takes root), Nova's star, and Dust's pollen, which copies the nearest plant
   const SOWS = {
     ember: [.9, f => { const spot = room(f.px); for (let k = 0; k < 4; k++) dropSeed(f, { px: f.px + R(-.4, .4) * f.size, py: f.py + R(-.2, .3) * f.size, x0: f.px + R(-.5, .5) * f.size, spot: k ? spot + R(-70, 70) : spot, vy: R(-50, 10), fall: R(.34, .5), bright: k ? .5 : .75, dud: k > 0, petal: [1, .42, .14, 1] }); }],
     nova: [1.6, f => dropSeed(f, { bright: 1.5, fall: .22 })],
-    dust: [.8, f => {
-      const near = flowers.filter(q => !q.old && q.g > .5 && q.shape !== 'star' && q.shape !== 'crystal').sort((a, b) => Math.abs(a.x - f.px) - Math.abs(b.x - f.px))[0], spot = near ? room(clamp(near.x + R(24, 46) * (Math.random() < .5 ? -1 : 1), 30, VW - 30)) : room(f.px);
-      for (let k = 0; k < 5; k++) dropSeed(f, { x0: f.px + R(-.6, .6) * f.size, py: f.py + R(-.4, .4) * f.size, spot: spot + (k ? R(-26, 26) : 0), vy: R(0, 30), fall: R(.24, .34), bright: k ? .4 : .6, dud: k > 0, copy: near, petal: near ? near.petal : GROWS.dust.petal });
+    dust: [.8, f => {                                                // only a plant close by is copied; the specks fan out evenly to both sides, and one of them takes root
+      const near = flowers.filter(q => !q.old && q.g > .5 && q.shape !== 'star' && Math.abs(q.x - f.px) < 170).sort((a, b) => Math.abs(a.x - f.px) - Math.abs(b.x - f.px))[0], spot = room(clamp(f.px + R(-45, 45), 30, VW - 30)), petal = near ? near.petal : GROWS.dust.petal;
+      for (let k = 0; k < 9; k++) { const u = (k - 4) / 4, seed = k === 4, x = f.px + (u * .75 + R(-.1, .1)) * f.size; dropSeed(f, { x0: x, px: x, py: f.py + R(-.35, .35) * f.size, spot: seed ? spot : x + u * 55 + R(-12, 12), pull: seed ? .7 : .5, vy: R(-14, 14), fall: seed ? .24 : R(.17, .3), bright: seed ? .55 : R(.2, .32), dud: !seed, copy: near, petal }); }
     }],
   };
   const icing = x => { let v = 0; for (const c of chills) { const [r, s] = chill(c), q = clamp((Math.abs(x - c.x) / r - .55) / .45); v = Math.max(v, s * (1 - q * q * (3 - 2 * q))); } return v; };
@@ -472,10 +490,12 @@ async function start() {
   }
   tally();
   const menu = on => { $('menu').classList.toggle('on', on); $('count').setAttribute('aria-expanded', on); };
-  $('count').addEventListener('click', () => menu(!$('menu').classList.contains('on')));
-  $('clear').addEventListener('click', () => { menu(false); clearGarden(); });
-  addEventListener('keydown', e => { if (e.key === 'Escape') menu(false); });
-  addEventListener('pointerdown', e => { if (!e.target.closest('#menu, #count')) menu(false); });
+  const sure = on => { $('sure').classList.toggle('on', on); $('clear').setAttribute('aria-expanded', on); };       // the bin asks before it clears anything
+  $('count').addEventListener('click', () => { sure(false); menu(!$('menu').classList.contains('on')); });
+  $('clear').addEventListener('click', () => { menu(false); sure(!$('sure').classList.contains('on')); });
+  $('no').addEventListener('click', () => sure(false)); $('yes').addEventListener('click', () => { if (!$('sure').classList.contains('on')) return; sure(false); clearGarden(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape') { menu(false); sure(false); } });
+  addEventListener('pointerdown', e => { if (!e.target.closest('#menu, #count')) menu(false); if (!e.target.closest('#sure, #clear')) sure(false); });
   function found(kind) {                                            // first time only: "You found Sol" at the top, the tally at the bottom
     $('hint').classList.add('off'); caught[kind]++; try { sessionStorage.setItem('garden-caught', JSON.stringify(caught)); } catch {}
     if (seen.includes(kind)) { tally(); return; }
@@ -515,7 +535,7 @@ async function start() {
       }
       f.act += dt; f.speed *= Math.exp(-dt * 3.5); f.px += Math.cos(f.dir) * f.speed * dt; f.py += Math.sin(f.dir) * f.speed * dt;
       if (f.kind === 'seed') {                                         // a glowing seed: sinks, swaying, towards a clear spot, then sprouts
-        f.vy += (VH * f.fall - f.vy) * Math.min(1, dt * 1.4); f.py += f.vy * dt; f.x0 += (f.spot - f.x0) * Math.min(1, dt * .9); f.px = f.x0 + Math.sin(f.act * 3 + f.wob) * 9 * Math.min(1, f.act);
+        f.vy += (VH * f.fall - f.vy) * Math.min(1, dt * 1.4); f.py += f.vy * dt; f.x0 += (f.spot - f.x0) * Math.min(1, dt * (f.pull || .9) * Math.min(1, f.act * 1.5)); f.px = f.x0 + Math.sin(f.act * 3 + f.wob) * 9 * Math.min(1, f.act);
         f.owed += dt * 16 * f.bright; while (f.owed >= 1) { f.owed--; tr.set([f.px + R(-1.5, 1.5), f.py, R(-5, 5), R(-12, 0), ...f.petal.slice(0, 3), now], ti++ % TN * 8); tDirty = true; }
         if (f.py > VH - 5) {
           if (f.copy) { if (!f.dud) flowers.push({ ...f.copy, x: f.px, h: f.copy.full * R(.58, .74), scale: f.copy.scale * (f.copy.young ? 1 : .74), young: true, g: 0, old: false, lean: R(-.2, .2), tune: R(0, 1) }); }
@@ -563,7 +583,7 @@ async function start() {
     return [[b.px, b.py, b.size / 2.2, b.head], [b.rx, b.ry, b.a, b.fade], [k[0] + (1.12 - k[0]) * w, k[1] + (.86 - k[1]) * w, k[2] + (.56 - k[2]) * w, g], [0, Math.max(K.rime || 0, clamp(b.ice * 2.5)), b.kind === 'nova' ? now * .07 % 1 : -1, K.fill || 0]];
   };
   const ADD = () => gl.blendFunc(gl.ONE, gl.ONE), OVER = () => gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-  const LOW = ['grass', 'crystal', 'shroom'], BLOOMS = ['flower', 'lily'];      // these share the same strip of the screen
+  const LOW = ['grass'], BLOOMS = ['flower', 'torch', 'clock', ...SAPLINGS];      // these share the same strip of the screen
   let drawn = 0, wasWet = false;
   function draw() {
     gl.viewport(0, 0, cvs.width, cvs.height); gl.clearColor(4 / 255, 5 / 255, 7 / 255, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); ADD();
@@ -580,7 +600,7 @@ async function start() {
       const set = flowers.filter(f => f.shape === shape); if (!set.length) continue;
       // light adds up, so a crowded bed is drawn a little fainter and never burns out to white
       if (plotDirty) {
-        const d = new Float32Array(set.length * 12), group = LOW.includes(shape) ? LOW : BLOOMS.includes(shape) ? BLOOMS : [shape], crowd = flowers.reduce((t, f) => t + (group.includes(f.shape) ? clamp(f.g) : 0), 0) * 45 / VW, dim = shape === 'star' ? 1 : Math.pow(Math.max(1, crowd), shape === 'fern' ? -.35 : -.7);
+        const d = new Float32Array(set.length * 12), group = LOW.includes(shape) ? LOW : BLOOMS.includes(shape) ? BLOOMS : [shape], crowd = flowers.reduce((t, f) => t + (group.includes(f.shape) ? clamp(f.g) : 0), 0) * 45 / VW, dim = shape === 'star' ? 1 : Math.pow(Math.max(1, crowd), shape === 'plume' ? -.45 : -.7);
         set.forEach((f, k) => {
           let wet = 0, lit = 0; for (const [x, w] of showers) { const q = (f.x - x) / (vm * .2); wet += w * Math.exp(-q * q); } wet = Math.min(1, wet);
           if (shape !== 'star') for (const o of stars) { const q = (f.x - o.x) / (vm * .17); lit += o.g * Math.exp(-q * q); }
@@ -593,7 +613,7 @@ async function start() {
     const glow = (x, y, r, a, c) => halo.set([x, y, r, a, c[0], c[1], c[2], 0], i++ * 8);
     for (const b of sols) glow(b.px, b.py, b.reach * (1 + .1 * b.lit), (.1 + .24 * b.lit) * b.fade * (.94 + .06 * Math.sin(now * 5 + b.wob)), [1, .66, .28]);
     for (const b of here) { const g = KINDS[b.kind].glow; if (g && i < MAX - 8) glow(b.px, b.py, b.size * 1.7, g[1] * b.fade, g[0]); }
-    for (const f of fx) if (f.kind === 'seed' && i < MAX - 2) { const k = f.bright, c = f.petal; glow(f.px, f.py, 15 * unit * k, 1.1, c); glow(f.px, f.py, 5 * unit * Math.max(.6, k), 2.2 * Math.min(1, k + .2), [1, .95, .9]); }
+    for (const f of fx) if (f.kind === 'seed' && i < MAX - 2) { const k = f.bright, c = f.petal; glow(f.px, f.py, 15 * unit * k, 1.1, c); glow(f.px, f.py, 5 * unit * Math.max(.42, k), 2.2 * Math.min(1, k + .2), [1, .95, .9]); }
     for (const f of stars) if (i < MAX) glow(f.hx, f.hy, vm * .15 * f.g, .2 * f.g * f.g * (.9 + .1 * Math.sin(now * 1.3 + f.x)), [0, .36, .68].map(q => .68 + .36 * Math.cos(6.2832 * (now * .045 + .1 + q))));
     for (const f of fx) if (i < MAX) { if (f.kind === 'ember') glow(f.px, f.py - 14 * unit, vm * .2, clamp(f.act * 3) * clamp((2.3 - f.act) * .8) * .2, [1, .42, .14]); if (f.kind === 'frost') glow(f.px, f.py, vm * .29 * (1 - Math.exp(-f.act * 5)), clamp(1 - f.act / 1.3) * .24, [.45, .75, 1]); if (f.kind === 'nova') glow(f.px, f.py, vm * (.1 + .5 * (1 - Math.exp(-f.act * 3))), clamp(1 - f.act / 1.4) * .5, [.7, .62, 1]); }
     use('halo'); gl.bindBuffer(gl.ARRAY_BUFFER, haloB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, halo, 0, i * 8); gl.bindVertexArray(vHalo); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, i);
