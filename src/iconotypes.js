@@ -2,6 +2,7 @@
 import SHARDS from './iconotypes-shards.json';
 import MEAN from './mean.json';
 import ATLAS from './species.json';
+import LOG from './log.json';
 import { sound, inBunch, gardenSounds, volume, soundLink } from './sound.js';
 
 // Twelve types, seven butterflies in each. The type decides what a butterfly does; the species decides how it looks.
@@ -20,8 +21,8 @@ const KINDS = {
   twin:    { name: 'Twin',    speck: [.82, .7, 1],    n: 2 },
   nova:    { name: 'Nova',    speck: [.8, .72, 1],    n: 0, glow: [[.62, .5, 1], .2] },      // rare: visits once at least one of every other type is caught
 };
-const BY = {}, ALL = []; for (const kind in KINDS) BY[kind] = ATLAS[kind].map(([key, name, latin, fact, by, licence, file, tinted]) => { const o = { key, kind, name, latin, fact, by, licence, file, tinted, i: ALL.length }; ALL.push(o); return o; });
-const TOTAL = ALL.length, WING = k => `wings/${k}.webp?v=1`;
+const BY = {}, ALL = []; for (const kind in KINDS) BY[kind] = ATLAS[kind].map(([key, name, latin, fact, by, licence, file, tinted]) => { const o = { key, kind, name: LOG[key][0], latin, log: LOG[key].slice(1), by, licence, file, tinted, i: ALL.length }; ALL.push(o); return o; });
+const TOTAL = ALL.length, WING = k => `wings/${k}.webp?v=2`;
 const cvs = document.getElementById('garden'), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const gl = cvs.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
 if (!gl) document.body.classList.add('nogl');
@@ -589,7 +590,7 @@ async function start() {
     if (built2) return; built2 = true;
     for (const k of names) {
       const s = el('section'), h = el('h3'), title = el('span'), n = el('span', 'num'), g = el('div', 'grid'); s.style.setProperty('--c', rgb(k)); h.append(title, n); s.append(h, g); heads[k] = [title, n]; $('plates').append(s);
-      for (const sp of BY[k]) { const c = el('figure'), im = el('img'), cap = el('figcaption'), parts = [el('b'), el('i'), el('small')], x = el('span', 'num'); im.loading = 'lazy'; im.decoding = 'async'; im.width = im.height = 256; im.alt = ''; im.src = WING(sp.key); cap.append(...parts); c.append(im, x, cap); g.append(c); cells[sp.key] = [c, im, parts, x]; }
+      for (const sp of BY[k]) { const c = el('figure'), im = el('img'), cap = el('figcaption'), parts = [el('b'), el('i')]; im.loading = 'lazy'; im.decoding = 'async'; im.width = im.height = 256; im.alt = ''; im.src = WING(sp.key); cap.append(...parts); c.append(im, cap); g.append(c); cells[sp.key] = [c, im, parts]; c.addEventListener('click', () => { if (caught[sp.key]) { sound('tap'); page(sp); } }); c.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && caught[sp.key]) { e.preventDefault(); sound('tap'); page(sp); } }); }
     }
     for (const sp of ALL) { const li = el('li'), a = el('a', '', sp.name); a.href = 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(sp.file.replace(/ /g, '_')); a.target = '_blank'; a.rel = 'noopener'; li.append(a, `: ${sp.by}, ${sp.licence}${sp.tinted ? ', recoloured' : ''}`); $('credits').append(li); }
   }
@@ -597,13 +598,21 @@ async function start() {
     const n = have(); $('count').textContent = `${n}/${TOTAL}`; $('count').setAttribute('aria-label', `Gallery: ${n} of ${TOTAL} butterflies caught`); if (!built2) return;
     $('total').textContent = `${n} of ${TOTAL} caught`; $('free').hidden = !n;
     for (const k of names) { const m = BY[k].filter(s => caught[s.key]).length, [title, x] = heads[k]; title.className = m ? 'type' : 'type no'; title.textContent = m ? KINDS[k].name : '???'; x.textContent = `${m}/${BY[k].length}`; }
-    for (const sp of ALL) { const [c, im, [b, i, f], x] = cells[sp.key], t = caught[sp.key] || 0; c.className = t ? 'on' : ''; im.alt = t ? sp.name : 'Not caught yet'; b.textContent = t ? sp.name : '???'; i.textContent = t ? sp.latin : ''; f.textContent = t ? sp.fact : ''; x.textContent = t > 1 ? '×' + t.toLocaleString() : ''; }
+    for (const sp of ALL) { const [c, im, [b, i]] = cells[sp.key], t = caught[sp.key] || 0; c.className = t ? 'on' : ''; im.alt = t ? sp.name : 'Not caught yet'; b.textContent = t ? sp.name : '???'; i.textContent = t ? sp.latin : ''; if (t) { c.tabIndex = 0; c.setAttribute('role', 'button'); c.setAttribute('aria-haspopup', 'dialog'); } else { c.removeAttribute('tabindex'); c.removeAttribute('role'); c.removeAttribute('aria-haspopup'); } }
   }
   tally();
   const hush = () => { clearTimeout(toastT); for (const id of ['you', 'found']) $(id).classList.remove('on'); };
+  // The logbook: click one in the gallery to read its page
+  let reading = null;
+  function page(sp) {
+    if (!sp && !reading) return; const was = reading; reading = sp; $('log').classList.toggle('on', !!sp); $('log').inert = !sp; for (const id of ['plates', 'top', 'credit']) $(id).inert = !!sp;
+    if (!sp) { cells[was.key][0].focus({ preventScroll: true }); return; }
+    const n = caught[sp.key]; $('card').style.setProperty('--c', rgb(sp.kind)); $('shot').src = WING(sp.key); $('shot').alt = sp.name; $('sort').textContent = KINDS[sp.kind].name; $('name').textContent = sp.name; $('latin').textContent = sp.latin; $('recolour').hidden = !sp.tinted;
+    $('times').textContent = n === 1 ? 'Caught once' : `Caught ${n.toLocaleString()} times`; ['wingspan', 'about', 'species', 'habitat', 'fact'].forEach((id, i) => { $(id).textContent = sp.log[i]; }); $('card').scrollTop = 0; $('done').focus({ preventScroll: true });
+  }
   let open = false, since = 0; const resting = () => open && performance.now() - since > 500;      // the garden waits while the gallery covers it
   function atlas(on) {
-    if (on === open) return; open = on; since = performance.now(); if (on) { hush(); buildAtlas(); tally(); toggleNet(false); $('atlas').scrollTop = 0; } asking(false);
+    if (on === open) return; open = on; since = performance.now(); if (on) { hush(); buildAtlas(); tally(); toggleNet(false); $('atlas').scrollTop = 0; } asking(false); page(null);
     $('atlas').classList.toggle('on', on); $('atlas').inert = !on; for (const e of document.body.children) if (e.id !== 'atlas') e.inert = on; $('count').setAttribute('aria-expanded', on); (on ? $('shut') : $('count')).focus({ preventScroll: true }); if (!on) $('count').blur();
   }
   const asking = on => { $('release').classList.toggle('on', on); $('release').inert = !on; $('free').setAttribute('aria-expanded', on); };
@@ -621,13 +630,14 @@ async function start() {
   const sure = on => { $('sure').classList.toggle('on', on); $('clear').setAttribute('aria-expanded', on); };       // the bin asks before it clears anything
   $('count').addEventListener('click', () => { sound('open'); sure(false); atlas(true); });
   $('shut').addEventListener('click', () => { sound('close'); atlas(false); });
+  const shutPage = () => { if (reading) { sound('cancel'); page(null); } }; $('done').addEventListener('click', shutPage); $('log').addEventListener('click', e => { if (e.target === $('log')) shutPage(); });
   $('free').addEventListener('click', () => { const on = !$('release').classList.contains('on'); sound(on ? 'tap' : 'cancel'); asking(on); });
   $('keep').addEventListener('click', () => { sound('cancel'); asking(false); }); $('erase').addEventListener('click', () => { if ($('release').classList.contains('on')) setFree(); });
   $('clear').addEventListener('click', () => { const on = !$('sure').classList.contains('on'); sound(on ? 'tap' : 'cancel'); sure(on); });
   $('no').addEventListener('click', () => { sound('cancel'); sure(false); }); $('yes').addEventListener('click', () => { if (!$('sure').classList.contains('on')) return; sound('clear'); sure(false); clearGarden(); });
   $('net').addEventListener('click', e => { sure(false); if (!net.on) { const q = $('net').getBoundingClientRect(); net.x = net.tx = e.clientX || q.left; net.y = net.ty = (e.clientY || q.top) + (small ? 90 : 0); } sound(net.on ? 'netOff' : 'netOn'); toggleNet(!net.on); });
   gardenSounds(); volume($('sound')); soundLink($('back'), 'back');
-  addEventListener('keydown', e => { if (e.key !== 'Escape') return; if ($('release').classList.contains('on')) { asking(false); return; } if (open) { sound('close'); atlas(false); return; } toggleNet(false); sure(false); });
+  addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (reading) { shutPage(); return; } if ($('release').classList.contains('on')) { asking(false); return; } if (open) { sound('close'); atlas(false); return; } toggleNet(false); sure(false); });
   addEventListener('pointerdown', e => { if (!e.target.closest('#sure, #clear')) sure(false); if (!e.target.closest('#release, #free')) asking(false); });
   function found(sp) {                                              // first time only: "You found Paper kite" at the top, the tally at the bottom
     caught[sp.key] = (caught[sp.key] || 0) + 1; save(); if (caught[sp.key] > 1) return;
