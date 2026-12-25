@@ -57,7 +57,6 @@
     #net.on { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
     #net svg { display: block; width: 1.5em; height: 1.5em; margin: -.27em 0 -.23em; transition: transform .3s cubic-bezier(.2,.7,.2,1), filter .3s; transform-origin: 30% 80%; } #net::before { content: ""; position: absolute; inset: -14px -9px -14px -14px; }
     #net:hover, #net:focus-visible { color: var(--fg); outline: none; } #net:hover svg { transform: rotate(-12deg); } #net[aria-pressed="true"] { color: #a9efe6; } #net[aria-pressed="true"] svg { filter: drop-shadow(0 0 5px rgba(129, 216, 208, .75)); }
-    #nettip { --from: 14px; bottom: var(--pad); font-size: clamp(12px, 1.35vmin, 14px); }
     /* Opens from the bin: asks first */
     #sure { position: fixed; z-index: 4; top: calc(var(--pad) + 30px); right: var(--pad); display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 18px; border-radius: 999px; white-space: nowrap; font-size: 13px; line-height: 1.2; background: rgba(9, 12, 17, .88); border: 1px solid rgba(200, 225, 255, .2);
       opacity: 0; visibility: hidden; transform: translateY(-8px) scale(.98); transform-origin: top right; transition: opacity .22s, transform .3s cubic-bezier(.2,.7,.2,1), visibility 0s .3s; }
@@ -70,9 +69,6 @@
     #menu.on { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
     #menu ul { list-style: none; } #menu li { display: flex; justify-content: space-between; align-items: center; padding: 6.5px 0; font-size: 13px; line-height: 1.2; color: rgba(220, 234, 255, .34); }
     #menu li span:last-child { font: 400 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace; } #menu li.on span:first-child { color: var(--c); } #menu li.on span:last-child { color: var(--fg); }
-    #hint { bottom: var(--pad); left: 50%; transform: translateX(-50%); white-space: nowrap; pointer-events: none; opacity: 0; animation: show 1s ease 5s forwards; }
-    #hint.off { animation: none; opacity: 0; }
-    @keyframes show { to { opacity: 1; } }
 
     /* First time a kind is found: "You found Sol" at the top, "3/12 butterflies found" at the bottom */
     .pop { position: fixed; z-index: 3; left: 50%; padding: 8px 16px; border-radius: 999px; white-space: nowrap; pointer-events: none; background: rgba(9, 12, 17, .82); border: 1px solid rgba(200, 225, 255, .2); line-height: 1.2;
@@ -80,15 +76,15 @@
     .pop.on { opacity: 1; transform: translate(-50%, 0); filter: none; visibility: visible; transition-delay: 0s; }
     #you { --from: -14px; top: var(--pad); font-size: clamp(13px, 1.5vmin, 15px); }
     #found { --from: 14px; bottom: var(--pad); font-size: clamp(12px, 1.35vmin, 14px); font-variant-numeric: tabular-nums; transition-delay: 0s; } #found.on { transition-delay: .25s, .25s, .25s, 0s; }
-    @media (max-width: 620px) { #you { top: calc(var(--pad) + 34px); } #found, #nettip { bottom: calc(var(--pad) + 30px); } }          /* clear of the corner text on phones */
+    @media (max-width: 620px) { #you { top: calc(var(--pad) + 34px); } #found { bottom: calc(var(--pad) + 30px); } }          /* clear of the corner text on phones */
     /* Middle click a butterfly you have already found: its name floats above it */
     #tag { position: fixed; z-index: 3; left: 0; top: 0; padding: 6px 13px; border-radius: 999px; white-space: nowrap; pointer-events: none; font-size: 13px; line-height: 1.2; will-change: transform;
       background: rgba(9, 12, 17, .82); border: 1px solid rgba(200, 225, 255, .2); opacity: 0; transition: opacity .25s; }
     #tag.on { opacity: 1; }
-    #nogl { display: none; position: fixed; inset: 0; place-items: center; padding: var(--pad); text-align: center; line-height: 1.5; } .nogl #nogl { display: grid; } .nogl #hint, .nogl #count, .nogl #clear, .nogl #net, .nogl #sound { display: none; }
+    #nogl { display: none; position: fixed; inset: 0; place-items: center; padding: var(--pad); text-align: center; line-height: 1.5; } .nogl #nogl { display: grid; } .nogl #count, .nogl #clear, .nogl #net, .nogl #sound { display: none; }
     @media (prefers-reduced-motion: reduce) { .pop { --from: 0 !important; transition-duration: .2s; filter: none; } }
   </style>
-  <script type="module" src="garden.js?v=2fba834c"></script>
+  <script type="module" src="garden.js?v=a2194ca9"></script>
 </head>
 <body>
   <canvas id="garden" role="img" aria-label="Glowing butterflies flying over a dark garden. Click one to see what it does"></canvas>
@@ -100,10 +96,8 @@
   <button id="sound" class="corner" type="button" aria-label="Volume" title="Volume" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.500v5h3.500l4.500 4v-13l-4.500 4z"/><path class="w1" d="M15.500 9.300a4 4 0 0 1 0 5.400"/><path class="w2" d="M18 6.800a7.500 7.500 0 0 1 0 10.400"/><path class="no" d="M15.800 9.700l4.600 4.600M20.400 9.700l-4.600 4.600"/></svg></button>
   <div id="menu" role="region" aria-label="Butterflies you have caught"><ul id="list"></ul></div>
   <a id="back" class="corner small" href="/#projects">Projects</a>
-  <div id="hint" class="corner small">Touch a butterfly</div>
   <div id="you" class="pop" role="status">You found <span id="kind"></span></div>
   <div id="found" class="pop" role="status"></div>
-  <div id="nettip" class="pop" role="status">Drag to catch, let go, then <span id="how">click</span> the bunch</div>
   <div id="tag" role="status"></div>
   <div id="nogl"><p>The garden needs 3D graphics, which this browser has turned off.</p></div>
 </body>

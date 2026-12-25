@@ -389,7 +389,7 @@ async function start() {
   // What grows where each one lands. petal = colour and brightness, tall = height as a share of the screen, after = seconds until it sprouts by itself; the others drop a seed
   const GROWS = {
     bloom: { after: 2.2, petal: [1, .5, .7, 1] }, rain: { after: 3.4, petal: [.3, .58, 1, 1.05] }, sol: { petal: [1, .72, .2, .8] }, twin: { petal: [.62, .42, 1, 1] },
-    dust: { petal: [.86, .93, 1, .7], tall: [.12, .17], scale: .7 }, ember: { petal: [1, .2, .08, 1], shape: 'torch', tall: [.2, .27] }, nova: { petal: [.8, .72, 1, 1.15], shape: 'star', tall: [.35, .4], scale: 1.45 },
+    dust: { petal: [.86, .93, 1, .7], tall: [.12, .17], scale: .7 }, ember: { petal: [1, .2, .08, 1], shape: 'torch', tall: [.2, .27] }, nova: { petal: [.8, .72, 1, 1.15], shape: 'star', scale: 1.45 },
     leaf: { after: 2.8, petal: [.24, .8, .34, .62], shape: 'plume', tall: [.2, .29] }, snow: { after: 4.2, petal: [.36, .62, 1, .6], shape: 'grass', tall: [.068, .092] },
     crystal: { after: 1.5, petal: [.34, .72, 1, .52], shape: SAPLINGS, tall: [.12, .165] }, mist: { after: 4.8, petal: [1, .8, .5, .42], shape: 'clock', tall: [.19, .26], pace: .42 },
   };
@@ -433,7 +433,7 @@ async function start() {
   const near = (x, y) => net.hold && Math.hypot(x - net.hold.x, y - net.hold.y) < netR() * 1.35;
   function release(b) { b.net = null; b.ease = 0; b.goalT = 0; b.near = false; }                                               // flies on the way it was already heading, smoothly up to its usual speed
   function letGo() { if (!net.hold) return; net.hold.list.forEach(release); net.hold = null; net.queue.length = 0; }
-  function toggleNet(on) { net.on = on; net.down = null; if (!on) letGo(); $('net').setAttribute('aria-pressed', on); $('nettip').classList.toggle('on', on && !net.known); }
+  function toggleNet(on) { net.on = on; net.down = null; if (!on) letGo(); $('net').setAttribute('aria-pressed', on); }
   function netDown(e) {
     if (net.queue.length || net.down) return; try { cvs.setPointerCapture(e.pointerId); } catch {}
     net.down = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, touch: e.pointerType !== 'mouse' }; net.tx = e.clientX; net.ty = e.clientY - lift(e); if (net.down.touch) { net.x = net.tx; net.y = net.ty; }
@@ -444,7 +444,7 @@ async function start() {
     if (near(e.clientX, e.clientY)) popBunch(); else { const b = under(e.clientX, e.clientY); if (b) touch(b); }
   }
   function popBunch() {                                             // one after another from the middle, bursting outwards so that what they grow is spread along the ground
-    const h = net.hold; if (!h || h.mode !== 'bunch' || net.queue.length) return; h.t = 99; net.known = true; $('nettip').classList.remove('on');
+    const h = net.hold; if (!h || h.mode !== 'bunch' || net.queue.length) return; h.t = 99;
     [...h.list].sort((a, b) => Math.hypot(a.px - h.x, a.py - h.y) - Math.hypot(b.px - h.x, b.py - h.y)).forEach((b, i) => net.queue.push({ b, t: i * .075, a: i * 2.4 + R(-.3, .3) }));
   }
   function burst({ b, a }) {
@@ -501,9 +501,9 @@ async function start() {
   }
   // Each kind keeps its own spacing. A new one looks for a gap close by; if there is none, the nearest of its kind grows a little taller and comes to the front instead
   const ROOM = { grass: 62, clock: 34, plume: 34, sapling: 32, torch: 22, flower: 16 }, family = f => f.shape.startsWith('sapling') ? 'sapling' : f.shape;
-  // Nova's star: always starts above everything else in the garden, then rain and pollen keep it climbing for good, in smaller steps as it nears the top of the screen
-  const SKY = () => VH * .87, above = () => { const t = Math.max(VH * .34, ...flowers.filter(q => !q.old).map(q => Math.max(q.h, q.goal) + (q.shape === 'star' ? 0 : 26 * q.scale))); return Math.min(t * 1.07 + 12, t + Math.max(0, SKY() - t) * .4); };
-  const feed = (q, by) => { if (q.shape === 'star') { q.goal += Math.max(0, SKY() - q.goal) * (by - 1) * 1.5; return; } q.goal = Math.max(q.goal, Math.min(q.goal * by, q.top, VH * .55)); };                                      // rain and pollen make a plant a little taller for good, up to a limit
+  // Nova's star sits just above the plants around it (not the whole garden), and stays there as they grow. Rain and pollen lift it too, but never far clear of its neighbours
+  const around = x => { const wide = clamp(Math.min(VW, VH) * .22, 110, 230); let t = VH * .22; for (const q of flowers) if (!q.old && q.shape !== 'star' && Math.abs(q.x - x) < wide) t = Math.max(t, q.goal + 24 * q.scale); return Math.min(t, VH * .72); };
+  const feed = (q, by) => { if (q.shape === 'star') { q.goal = Math.max(q.goal, Math.min(q.goal * by, around(q.x) + VH * .1)); return; } q.goal = Math.max(q.goal, Math.min(q.goal * by, q.top, VH * .55)); };                                      // rain and pollen make a plant a little taller for good, up to a limit
   function plant(o) {
     const kin = flowers.filter(q => !q.old && family(q) === family(o)), wide = (ROOM[family(o)] || 0) * clamp(VH / 800, .8, 1.4), free = x => Math.min(1e4, ...kin.map(q => Math.abs(q.x - x)));
     let x = o.x; for (let k = 1; k <= 24 && free(x) < wide; k++) x = clamp(o.x + (k % 2 ? 1 : -1) * k * wide * .11, 24, VW - 24);
@@ -514,7 +514,7 @@ async function start() {
     flowers.push({ ...o, x, goal: o.h, top: o.h * 1.6, back: 0 });
   }
   function sprout(kind, x, small = 1) {
-    const G = GROWS[kind], star = G.shape === 'star', h = Math.max(VH * R(...(G.tall || [.17, .3])), star ? above() : 0) * small; plant({ x, h, full: h, lean: star ? R(-.07, .07) : R(-.2, .2), g: 0, petal: small < 1 ? [...G.petal.slice(0, 3), G.petal[3] * small ** 1.1] : G.petal, shape: Array.isArray(G.shape) ? G.shape[Math.random() * G.shape.length | 0] : G.shape || 'flower', scale: (G.scale || 1) * small, pace: G.pace || 1.1, tune: R(0, 1) });
+    const G = GROWS[kind], star = G.shape === 'star', h = star ? around(x) + VH * R(.04, .055) : VH * R(...(G.tall || [.17, .3])) * small; plant({ x, h, full: h, lean: star ? R(-.07, .07) : R(-.2, .2), g: 0, petal: small < 1 ? [...G.petal.slice(0, 3), G.petal[3] * small ** 1.1] : G.petal, shape: Array.isArray(G.shape) ? G.shape[Math.random() * G.shape.length | 0] : G.shape || 'flower', scale: (G.scale || 1) * small, pace: G.pace || 1.1, tune: R(0, 1) });
   }
   const dropSeed = (b, o) => { const x = b.px; fx.push({ kind: 'seed', from: b.kind, petal: GROWS[b.kind].petal, act: 0, dir: 0, speed: 0, px: x, py: b.py + b.size * .3, x0: x, vy: 20, fall: .3, bright: 1, spot: o && o.spot !== undefined ? o.spot : room(x), wob: R(0, 6), owed: 0, fade: 1, ...o }); };
   // Seeds that come a moment after the click: Ember's falling sparks (one takes root), Nova's star, and Dust's pollen, which copies the nearest plant
@@ -581,13 +581,12 @@ async function start() {
   $('count').addEventListener('click', () => { const on = !$('menu').classList.contains('on'); sound(on ? 'open' : 'close'); sure(false); menu(on); });
   $('clear').addEventListener('click', () => { const on = !$('sure').classList.contains('on'); sound(on ? 'tap' : 'cancel'); menu(false); sure(on); });
   $('no').addEventListener('click', () => { sound('cancel'); sure(false); }); $('yes').addEventListener('click', () => { if (!$('sure').classList.contains('on')) return; sound('clear'); sure(false); clearGarden(); });
-  if (matchMedia('(hover: none)').matches) $('how').textContent = 'tap';
   $('net').addEventListener('click', e => { menu(false); sure(false); if (!net.on) { const q = $('net').getBoundingClientRect(); net.x = net.tx = e.clientX || q.left; net.y = net.ty = (e.clientY || q.top) + (small ? 90 : 0); } sound(net.on ? 'netOff' : 'netOn'); toggleNet(!net.on); });
   gardenSounds(); volume($('sound')); soundLink($('back'), 'back');
   addEventListener('keydown', e => { if (e.key === 'Escape') { toggleNet(false); menu(false); sure(false); } });
   addEventListener('pointerdown', e => { if (!e.target.closest('#menu, #count')) menu(false); if (!e.target.closest('#sure, #clear')) sure(false); });
   function found(kind) {                                            // first time only: "You found Sol" at the top, the tally at the bottom
-    $('hint').classList.add('off'); caught[kind]++; try { sessionStorage.setItem('garden-caught', JSON.stringify(caught)); } catch {}
+    caught[kind]++; try { sessionStorage.setItem('garden-caught', JSON.stringify(caught)); } catch {}
     if (seen.includes(kind)) { tally(); return; }
     seen.push(kind); try { sessionStorage.setItem(KEY, JSON.stringify(seen)); } catch {}
     rare(true); const k = KINDS[kind], pops = [$('you'), $('found')]; tally();
@@ -646,7 +645,7 @@ async function start() {
     for (let i = fx.length; i--;) if (fx[i].act > FX[fx[i].kind][0]) fx.splice(i, 1);
     for (let i = flowers.length; i--;) { const q = flowers[i]; q.g += q.old ? -dt * 1.3 : (q.g > .999 ? 0 : (1 - q.g) * Math.min(1, dt * q.pace)); if (q.g < 0) flowers.splice(i, 1); }
     const front = clamp(VW / 34, 14, 60); let later = 0; settling = false;
-    for (let i = flowers.length; i--;) { const q = flowers[i]; if (q.old) continue; const t = q.shape === 'star' ? 0 : clamp((later++ - front) / front), d = t - q.back, u = q.goal - q.h; if (Math.abs(d) > .004) { q.back += d * Math.min(1, dt * .8); settling = true; } if (Math.abs(u) > .2) { q.h += u * Math.min(1, dt * .9); settling = true; } }
+    for (let i = flowers.length; i--;) { const q = flowers[i]; if (q.old) continue; if (q.shape === 'star') q.goal = Math.max(q.goal, around(q.x) + VH * .04); const t = q.shape === 'star' ? 0 : clamp((later++ - front) / front), d = t - q.back, u = q.goal - q.h; if (Math.abs(d) > .004) { q.back += d * Math.min(1, dt * .8); settling = true; } if (Math.abs(u) > .2) { q.h += u * Math.min(1, dt * .9); settling = true; } }
     flock.forEach(b => {
       const stay = shown === want || b.rank * want < shown;
       if (b.wait > 0) { if (!stay || (b.wait -= dt) > 0) return; arrive(b); }          // not here yet
