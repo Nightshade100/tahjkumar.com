@@ -770,7 +770,7 @@ if (reduced) cvs.addEventListener('pointerdown', e => {
 const showList = on => document.body.classList.toggle('games', on);
 function begin(mode, absorbed = false) {
   seq.mode = mode; seq.T = 0; seq.absorbed = absorbed;
-  if (mode === 'charge') sound('charge'); if (mode === 'away') sound('away'); if (mode === 'back') sound('away', { vol: .6 });
+  if (mode === 'charge') sound('charge');
   if (mode === 'away') { fly.takeOff(.12); if (!wantGames()) history.pushState(null, '', '#projects'); }
   if (mode === 'back') { showList(false); homeAt = performance.now() / 1000; fly.again(); }
   if (mode === 'games') { B.visible = false; showList(true); pulseA.value = 0; } else B.visible = true;
