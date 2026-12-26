@@ -442,7 +442,7 @@ async function start() {
   const under = (x, y) => { let best = null, bd = 1e9; for (const b of [...flock, ...fx]) { if (b.guest || (b.side ? b.gen >= SPLITS || b.act < .3 || b.act > 90 : b.act >= 0 || b.fade < .5)) continue; const d = Math.hypot(x - b.px, y - b.py) - b.size * .25; if (d < Math.max(24, b.size * .4) && d < bd) { bd = d; best = b; } } return best; };
   cvs.addEventListener('pointerdown', e => {
     xy(e); if (net.on && e.button === 0) { netDown(e); return; }
-    let b = under(mx, my); if (!b) { const c = cageAt(mx, my); if (!c) return; if (e.button === 0) { letOut(c); return; } b = c.b; }
+    let b = under(mx, my); if (!b) { const c = cageAt(mx, my); if (!c) { if (e.button === 0) grip(e); return; } if (e.button === 0) { letOut(c); return; } b = c.b; }
     if (e.button === 1) { if (caught[b.sp.key]) { label(b); sound('label'); } return; }      // middle click: name one they have already found
     if (e.button === 0) touch(b);
   });
@@ -541,13 +541,13 @@ async function start() {
     const kin = flowers.filter(q => !q.old && family(q) === family(o)), wide = (ROOM[family(o)] || 0) * clamp(VH / 800, .8, 1.4), free = x => Math.min(1e4, ...kin.map(q => Math.abs(q.x - x)));
     let x = o.x; for (let k = 1; k <= 24 && free(x) < wide; k++) x = clamp(o.x + (k % 2 ? 1 : -1) * k * wide * .11, 24, VW - 24);
     if (free(x) < wide) {
-      if (family(o) !== 'flower') { const q = kin.sort((a, b) => Math.abs(a.x - o.x) - Math.abs(b.x - o.x))[0]; feed(q, 1.1); flowers.push(...flowers.splice(flowers.indexOf(q), 1)); return; }
+      if (family(o) !== 'flower') { const q = kin.sort((a, b) => Math.abs(a.x - o.x) - Math.abs(b.x - o.x))[0]; feed(q, 1.1); (q.others ||= {})[o.kind] = 1; flowers.push(...flowers.splice(flowers.indexOf(q), 1)); return; }
       x = o.x;
     }
     flowers.push({ ...o, x, goal: o.h, top: o.h * 1.6, back: 0 });
   }
   function sprout(kind, x, small = 1) {
-    const G = GROWS[kind], star = G.shape === 'star', h = star ? around(x) + VH * R(.04, .055) : VH * R(...(G.tall || [.17, .3])) * small; plant({ x, h, full: h, lean: star ? R(-.07, .07) : R(-.2, .2), g: 0, petal: small < 1 ? [...G.petal.slice(0, 3), G.petal[3] * small ** 1.1] : G.petal, shape: Array.isArray(G.shape) ? G.shape[Math.random() * G.shape.length | 0] : G.shape || 'flower', scale: (G.scale || 1) * small, pace: G.pace || 1.1, tune: R(0, 1) });
+    const G = GROWS[kind], star = G.shape === 'star', h = star ? around(x) + VH * R(.04, .055) : VH * R(...(G.tall || [.17, .3])) * small; plant({ kind, x, h, full: h, lean: star ? R(-.07, .07) : R(-.2, .2), g: 0, petal: small < 1 ? [...G.petal.slice(0, 3), G.petal[3] * small ** 1.1] : G.petal, shape: Array.isArray(G.shape) ? G.shape[Math.random() * G.shape.length | 0] : G.shape || 'flower', scale: (G.scale || 1) * small, pace: G.pace || 1.1, tune: R(0, 1) });
   }
   const dropSeed = (b, o) => { const x = b.px; fx.push({ kind: 'seed', from: b.kind, petal: GROWS[b.kind].petal, act: 0, dir: 0, speed: 0, px: x, py: b.py + b.size * .3, x0: x, vy: 20, fall: .3, bright: 1, spot: o && o.spot !== undefined ? o.spot : room(x), wob: R(0, 6), owed: 0, fade: 1, ...o }); };
   // Seeds that come a moment after the click: Ember's falling sparks (one takes root), Nova's star, and Dust's pollen, which copies the nearest plant
@@ -562,7 +562,7 @@ async function start() {
   const icing = x => { let v = 0; for (const c of chills) { const [r, s] = chill(c), q = clamp((Math.abs(x - c.x) / r - .55) / .45); v = Math.max(v, s * (1 - q * q * (3 - 2 * q))); } return v; };
   const chill = c => { const t = Math.max(0, c.t), o = clamp((11 - t) / 1.6); return [1 + Math.min(VW, VH) * .4 * (1 - Math.exp(-t * 2)), clamp(t * 1.6) * o * o * (3 - 2 * o)]; };          // Frost: how far it has spread, how strong it is
   function clearGarden() { letGo();                                          // every butterfly but Nova leaves by the nearest side, everything visitors grew sinks away, then new ones drift in as they did at the start
-    for (const q of flowers) q.old = true;
+    for (const q of flowers) q.old = true; keepGarden();
     for (const c of chills) c.t = Math.max(c.t, 9.4);
     for (let i = fx.length; i--;) if (fx[i].kind === 'seed') fx.splice(i, 1); else fx[i].seedling = true;
     for (const b of flock) { if (b.guest || b.kind === 'nova') continue; if (b.fade > 0) { b.leave = b.x > VW / 2 ? 1 : -1; b.rush = true; b.ice = 0; b.act = -1; } else b.wait = R(4, 12); }
@@ -643,14 +643,14 @@ async function start() {
   // Set them free: the garden empties, every butterfly that was caught rises from the flowers one after another and flutters away, then the usual ones come back
   function setFree() {
     const kept = new Set(caged().map(b => b.sp)), go = ALL.filter(s => caught[s.key] && !kept.has(s)).map(s => [Math.random(), s]).sort((a, b) => a[0] - b[0]).map(v => v[1]), gap = Math.min(.16, 2 / go.length); let from = Math.random();
-    top('gallery', have()); top('same', most()); top('free', 1); caught = {}; save(); here = []; recent.length = 0; keepLuck(); check(true); rare(); toggleNet(false); fx.length = 0; freeing = true;
+    top('gallery', have()); top('same', most()); top('free', 1); top('freeall', have()); caught = {}; save(); here = []; recent.length = 0; keepLuck(); rare(); toggleNet(false); fx.length = 0; freeing = true;
     for (let i = flock.length; i--;) { const b = flock[i]; if (b.kind === 'nova' || b.guest) flock.splice(i, 1); else { b.fade = 0; b.wait = 1; b.leave = b.lit = b.warm = b.ice = 0; b.act = -1; b.rush = b.free = false; } }
     go.forEach((s, i) => { const b = hatch(s.kind, true); b.sp = s; fetchWing(s); b.guest = true; from = (from + .382 + R(-.08, .08)) % 1; b.from = .08 + .84 * from; b.tilt = (b.from - .5) * .3 + R(-.3, .3); b.wait = .4 + i * gap; flock.push(b); }); openCages();
-    hush(); tally(); atlas(false); sound('clear');
+    hush(); tally(); atlas(false); sound('clear'); check();
   }
   const sure = on => { $('sure').classList.toggle('on', on); $('clear').setAttribute('aria-expanded', on); };       // the bin asks before it clears anything
   $('count').addEventListener('click', () => { sound('open'); sure(false); atlas(true); });
-  $('shut').addEventListener('click', () => { sound('close'); atlas(false); });
+  $('shut').addEventListener('click', () => { sound('open'); atlas(false); });
   const shutPage = () => { if (reading) { sound('cancel'); page(null); } }; $('done').addEventListener('click', shutPage); $('log').addEventListener('click', e => { if (e.target === $('log')) shutPage(); });
   $('free').addEventListener('click', () => { const on = !$('release').classList.contains('on'); sound(on ? 'tap' : 'cancel'); asking(on); });
   $('keep').addEventListener('click', () => { sound('cancel'); asking(false); }); $('erase').addEventListener('click', () => { if ($('release').classList.contains('on')) setFree(); });
@@ -658,7 +658,7 @@ async function start() {
   $('no').addEventListener('click', () => { sound('cancel'); sure(false); }); $('yes').addEventListener('click', () => { if (!$('sure').classList.contains('on')) return; sound('clear'); sure(false); clearGarden(); });
   $('net').addEventListener('click', e => { sure(false); if (!net.on) { const q = $('net').getBoundingClientRect(); net.x = net.tx = e.clientX || q.left; net.y = net.ty = (e.clientY || q.top) + (small ? 90 : 0); } sound(net.on ? 'netOff' : 'netOn'); toggleNet(!net.on); });
   gardenSounds(); backgroundMusic(); volume($('sound')); soundLink($('back'), 'back');
-  addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (reading) { shutPage(); return; } if ($('release').classList.contains('on')) { asking(false); return; } if (open) { sound('close'); atlas(false); return; } if (panel) { sound('close'); showFeats(false); return; } toggleNet(false); sure(false); });
+  addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (reading) { shutPage(); return; } if ($('release').classList.contains('on')) { asking(false); return; } if (open) { sound('open'); atlas(false); return; } if (panel) { sound('open'); showFeats(false); return; } toggleNet(false); sure(false); });
   addEventListener('pointerdown', e => { if (!e.target.closest('#sure, #clear')) sure(false); if (!e.target.closest('#release, #free')) asking(false); });
   function found(sp) {                                              // first time only: "You found Paper kite" at the top, the tally at the bottom
     caught[sp.key] = (caught[sp.key] || 0) + 1; save(); feats.n[sp.kind]++; if (sp.kind !== 'nova') { recent.push(sp.kind); if (recent.length > 6) recent.shift(); } roll(sp); check(); if (caught[sp.key] > 1) return;
@@ -673,16 +673,17 @@ async function start() {
   try { const o = JSON.parse(localStorage.getItem(FEATS) || '{}'); for (const k of names) { if (o.n) feats.n[k] = Math.max(feats.n[k], o.n[k] | 0); if (o.best) feats.best[k] = o.best[k] | 0; } Object.assign(feats.top, o.top); Object.assign(feats.done, o.done); } catch {}
   const total = () => names.reduce((a, k) => a + feats.n[k], 0), most = () => Math.max(0, ...Object.values(caught)), top = (id, v) => { feats.top[id] = Math.max(feats.top[id] || 0, v); }, at = id => () => feats.top[id] || 0;
   const STEPS = { total: [100, 500, 1000, 5000], nova: [1, 5, 10], type: [10, 50, 100] };
+  const growing = () => { const s = new Set(); for (const q of flowers) if (!q.old && q.g > .3) { s.add(q.kind); for (const k in q.others) s.add(k); } const n = names.filter(k => s.has(k)).length; return n < 11 ? n : 11 + (chills.length > 0); };      // how many types have something growing right now. Frost grows nothing, so it comes last and freezes the rest
   const MORE = [
-    ['gallery', 'Collector', 'Catch all 84 species for the golden net', 84, () => Math.max(have(), at('gallery')())],
+    ['gallery', 'Collector', 'Catch all 84 species to unlock the golden net', 84, () => Math.max(have(), at('gallery')())],
     ['rainbow', 'One of each', 'Pop all 11 types in one go, Nova not needed', 11, at('rainbow')],
-    ['haul', 'Full net', 'Pop 20 butterflies in one go', 20, at('haul')],
-    ['split', 'Seven splits', 'Split one Twin until no halves are left to split', 7, at('split')],
-    ['ice', 'Cold snap', 'Catch a butterfly that Frost has frozen', 1, at('ice')],
-    ['lamp', 'By lamplight', 'Catch a butterfly beside a glowing Sol', 1, at('lamp')],
-    ['quick', 'Quick hands', 'Catch 5 in 4 seconds without the net', 5, at('quick')],
-    ['same', 'Old friend', 'Catch the same species 25 times', 25, () => Math.max(most(), at('same')())],
+    ['haul', 'Full net', 'Pop 20 butterflies in one go with the golden net', 20, at('haul')],
+    ['twins', 'Family tree', 'Split every kind of Twin all seven times', 7, () => BY.twin.filter(s => feats.done['twin:' + s.key]).length],
+    ['sols', 'By lamplight', 'Have four Sols glowing at the same time', 4, at('sols')],
+    ['jail', 'Jailbreak', 'Let seven out of the cages and catch them all within 15 seconds', 7, at('jail')],
+    ['thumb', 'Green thumb', 'Grow a plant from the 11 other types at the same time, then pop a Frost', 12, () => growing()],
     ['free', 'Open window', 'Free the butterflies', 1, at('free')],
+    ['freeall', 'Every last one', 'Free all 84 butterflies at once', 84, at('freeall')],
   ];
   // What each is called: 10, 50, 100 caught, then the full set
   const CALLED = {
@@ -690,7 +691,7 @@ async function start() {
     frost: ['Nippy', 'Cold hands', 'Frostbite', 'Deep freeze'], ember: ['Warm glow', 'Playing with fire', 'Burnout', 'Bonfire'], leaf: ['New leaf', 'Leaf it out', 'Raking it in', 'Whole tree'], rain: ['Drizzle', 'Wet socks', 'Flood warning', 'Cats and dogs'],
     snow: ['First flakes', 'Snowed in', 'Snow blind', 'Avalanche'], mist: ['Bit foggy', 'Lost in it', 'Mist opportunity', 'Whiteout'], twin: ['Seeing double', 'Spitting image', 'Double trouble', 'Family reunion'], nova: ['Wish granted', 'Stargazer', 'Astronomer', 'Whole galaxy'], total: ['Beginner', 'Net gain', 'Four figures', 'Go outside'],
   };
-  const QUIPS = { dust50: 'Check under the bed.', crystal100: 'No stones, please.', sol100: 'Should have worn a hat.', bloom100: 'Peace.', frost50: 'Warm heart.', ember100: 'Take a week off.', leaf100: 'So many leaves.', rain50: 'The worst feeling there is.', mist50: 'Hello?', mist100: 'Sorry.', twin50: 'Which one is real?', setrain: 'Mostly cats.', settwin: 'Everyone looks the same.', nova1: 'What did you wish for?', total5000: 'The real ones are out there.', haul: 'Mind the wings.', quick: 'Nobody say butterfingers.', same: 'It has stopped running.', free: 'They said thanks.', lamp: 'Moths do it better.', split: 'Who started this?' };
+  const QUIPS = { dust50: 'Check under the bed.', crystal100: 'No stones, please.', sol100: 'Should have worn a hat.', bloom100: 'Peace.', frost50: 'Warm heart.', ember100: 'Take a week off.', leaf100: 'So many leaves.', rain50: 'The worst feeling there is.', mist50: 'Hello?', mist100: 'Sorry.', twin50: 'Which one is real?', setrain: 'Mostly cats.', settwin: 'Everyone looks the same.', nova1: 'What did you wish for?', total5000: 'The real ones are out there.', haul: 'Mind the wings.', jail: 'Nobody say butterfingers.', thumb: 'No watering needed.', free: 'They said thanks.', freeall: 'Same again?', sols: 'Moths do it better.', twins: 'Who started this?' };
   const LIST = [
     ...STEPS.total.map((g, i) => [`total${g}`, CALLED.total[i], g, total, `Catch ${g.toLocaleString()} butterflies`]),
     ...names.flatMap(k => STEPS[k === 'nova' ? k : 'type'].map((g, i) => [`${k}${g}`, CALLED[k][i], g, () => feats.n[k], `Catch ${g} ${KINDS[k].name}`])),
@@ -704,14 +705,14 @@ async function start() {
     fresh.push(...got); const [, name, , , text] = fresh[0]; box.lastElementChild.replaceChildren(el('b', '', name), el('span', '', fresh.length > 1 ? `and ${fresh.length - 1} more` : text)); box.classList.add('on'); clearTimeout(earnT); earnT = setTimeout(() => box.classList.remove('on'), 5200);
   }
   // Called just before a click, a net or Twin's halves change anything
-  const clicks = [];
-  function noteClick(b) { if (b.ice > 0) top('ice', 1); if (b.warm > .35) top('lamp', 1); clicks.push(now); while (clicks[0] < now - 4) clicks.shift(); top('quick', clicks.length); }
+  let runaways = [];                                                // when each one caught lately was let out of its cage
+  function noteClick(b) { if (b.loose === undefined) return; runaways = [...runaways, b.loose].filter(t => t > now - 15); top('jail', runaways.length); }
   function noteNet(list) { const by = {}; for (const b of list) (by[b.kind] ||= new Set()).add(b.sp.key); for (const k in by) feats.best[k] = Math.max(feats.best[k], by[k].size); top('rainbow', Object.keys(by).filter(k => k !== 'nova').length); top('haul', list.length); check(); }
-  function noteSplit(b) { if (!b.side) b.kin = { n: 0 }; if (b.kin) { top('split', ++b.kin.n); if (b.kin.n > 6) check(); } }
+  function noteSplit(b) { if (!b.side) b.kin = { n: 0 }; if (b.kin && ++b.kin.n === 7) { feats.done['twin:' + b.sp.key] = 1; check(); } }
 
   // Achievements are the night sky: each type is a butterfly of stars with one achievement to a wing, and the rest are single stars below
   const WINGS = [[[-5, -6], [-27, -36], [-52, -34], [-47, -10], [-23, 1]], [[5, -6], [27, -36], [52, -34], [47, -10], [23, 1]], [[-5, 6], [-24, 7], [-40, 24], [-27, 43], [-9, 24]], [[5, 6], [24, 7], [40, 24], [27, 43], [9, 24]]];
-  const SIGN = Object.fromEntries(names.map(k => [k, k === 'nova' ? ['nova1', 'nova5', 'nova10', 'setnova'] : [`${k}10`, `${k}50`, `${k}100`, `set${k}`]])), LONE = [...STEPS.total.map(g => `total${g}`), 'gallery', 'rainbow', 'haul', 'split', 'ice', 'lamp', 'quick', 'same', 'free'];
+  const SIGN = Object.fromEntries(names.map(k => [k, k === 'nova' ? ['nova1', 'nova5', 'nova10', 'setnova'] : [`${k}10`, `${k}50`, `${k}100`, `set${k}`]])), LONE = [...STEPS.total.map(g => `total${g}`), 'gallery', 'rainbow', 'haul', 'twins', 'sols', 'jail', 'thumb', 'free', 'freeall'];
   const byId = Object.fromEntries(LIST.map(f => [f[0], f])), hueOf = k => KINDS[k].speck.map(v => v * 255 | 0), DIM = [150, 166, 200], WARM = [255, 230, 184], ink = (c, a) => `rgba(${c},${a})`, reached = id => feats.done[id] ? 1 : clamp(byId[id][3]() / byId[id][2]);
   const haloes = {}, glowOf = c => haloes[c] ||= (() => { const e = el('canvas'), x = e.getContext('2d'); e.width = e.height = 64; const r = x.createRadialGradient(32, 32, 0, 32, 32, 32); for (let i = 0; i <= 12; i++) r.addColorStop(i / 12, ink(c, .8 * Math.exp(-i * i * .055) * (1 - i / 12))); x.fillStyle = r; x.fillRect(0, 0, 64, 64); return e; })();
   // The specks of one butterfly: along each wing's edge (u says how far round), a few inside, and the stars at its corners
@@ -783,10 +784,10 @@ async function start() {
     const go = () => { const e = reduced ? 1 : clamp((performance.now() - t0) / 1100), u = e * e * (3 - 2 * e); g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, S, S); if (b) { g.globalAlpha = .3; g.drawImage(glowOf(b.c), 0, 0, S, S); g.globalAlpha = 1; drawSign(g, b, u, id); } else { g.save(); g.translate(S / 2, S / 2); g.scale(1.7, 1.7); g.translate(-S / 2, -S / 2); drawLone(g, l, u); g.restore(); } if (e < 1) requestAnimationFrame(go); }; go();
   }
   function showFeats(on) { if (on === panel) return; panel = on; if (on) { $('earned').classList.remove('on'); sure(false); chart(); paint(); held = null; began = 0; requestAnimationFrame(shine); } $('panel').classList.toggle('on', on); $('panel').inert = !on; $('feats').setAttribute('aria-expanded', on); }
-  $('feats').addEventListener('click', () => { sound(panel ? 'close' : 'open'); showFeats(!panel); });
+  $('feats').addEventListener('click', () => { sound('open'); showFeats(!panel); });
   $('panel').addEventListener('pointermove', e => { if (!panel || e.pointerType !== 'mouse') return; const id = skyAt(e.clientX, e.clientY); $('panel').style.cursor = id ? 'default' : ''; if (id !== held) tell(id); });
-  $('panel').addEventListener('click', e => { if (!panel || !e.detail) return; const id = skyAt(e.clientX, e.clientY); if (id) { tell(id); return; } sound('close'); showFeats(false); });
-  addEventListener('keydown', e => { if (e.key === 'Escape' && panel) { sound('close'); showFeats(false); $('feats').focus(); } });
+  $('panel').addEventListener('click', e => { if (!panel || !e.detail) return; const id = skyAt(e.clientX, e.clientY); if (id) { tell(id); return; } sound('open'); showFeats(false); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && panel) { sound('open'); showFeats(false); $('feats').focus(); } });
   addEventListener('resize', () => { if (panel) { chart(); paint(); } });
   check(true);
   // ---------- Seven cages on leafy strings: carry a butterfly over with the net, wait a moment, let go. Click one to let it out ----------
@@ -831,9 +832,9 @@ async function start() {
     const b = h.list[0], [cx, cy] = heart(c); letGo(); b.dir = Math.atan2(Math.abs(b.py - cy) < 20 ? 14 : b.py - cy, b.px - cx || 1); b.speed = 170; b.ease = .75; return true;
   }
   function letOut(c) {
-    const { sp, px, py, phase } = c.b, b = hatch(sp.kind, true, sp); c.b = null; c.v += R(-.5, .5); c.lit = .7; arrive(b); Object.assign(b, { x: px, y: py, px, py, phase, dir: Math.random() < .5 ? R(-.7, .3) : Math.PI + R(-.3, .7), speed: 50, ease: 0, goalT: 0, extra: true }); flock.push(b); if (sp.kind === 'nova') { here.push(sp.key); keepLuck(); } keepCages(); sound('scoop', { i: 3, pan: side(b) });
+    const { sp, px, py, phase } = c.b, b = hatch(sp.kind, true, sp); c.b = null; c.v += R(-.5, .5); c.lit = .7; arrive(b); Object.assign(b, { x: px, y: py, px, py, phase, dir: Math.random() < .5 ? R(-.7, .3) : Math.PI + R(-.3, .7), speed: 50, ease: 0, goalT: 0, extra: true, loose: now }); flock.push(b); if (sp.kind === 'nova') { here.push(sp.key); keepLuck(); } keepCages(); sound('scoop', { i: 3, pan: side(b) }); check();
   }
-  try { const o = JSON.parse(localStorage.getItem(CAGES) || '[]'); cages.forEach((c, i) => { const sp = ALL.find(s => s.key === o[i]); if (sp) { fetchWing(sp); settle(c, hatch(sp.kind, true, sp)); } }); } catch {}
+  try { const o = JSON.parse(localStorage.getItem(CAGES) || '[]'); localStorage.removeItem('iconotypes-since'); cages.forEach((c, i) => { const sp = ALL.find(s => s.key === o[i]); if (sp) { fetchWing(sp); settle(c, hatch(sp.kind, true, sp)); } }); } catch {}
   { const kept = new Set(caged().map(b => b.sp)); for (const b of flock) if (kept.has(b.sp)) restock(b, b.wait); }
   function openCages() { fin = null; for (const c of cages) if (c.b) { const b = c.b; c.b = null; c.v += R(-.6, .6); Object.assign(b, { guest: true, wait: 0, tilt: R(-.5, .5), dir: -1.57 + R(-.6, .6), x: b.px, y: b.py, extra: true }); flock.push(b); } keepCages(); }
   // All seven species of one type at once: they go together, each type in its own way, and it counts as that type's full set
@@ -861,7 +862,8 @@ async function start() {
     for (const c of cages) { c.gone = true; c.hue = KINDS[kind].speck; } keepCages(); sound('level', { vol: .5 }); sound(kind, { vol: .55, wait: kind === 'sol' ? .2 : kind === 'frost' ? 2 : .55 });
   }
   function stepCages(dt) {
-    const k = hung.k, h = net.hold; let best = null;
+    const k = hung.k, h = net.hold; let best = null; const lamps = flock.filter(b => b.kind === 'sol' && b.act >= 0 && b.act < 7.4).length; if (lamps > (feats.top.sols || 0)) { top('sols', lamps); check(); }
+    if ((hung.look = (hung.look || 0) - dt) < 0) { hung.look = .5; if (!feats.done.thumb && growing() === 12) check(); }
     if (!fin && net.down && net.down.moved && h && h.mode === 'net' && h.list.length) { const r = netR(), x = (net.x + h.x) / 2, y = (net.y + h.y) / 2; let bd = 1; for (const c of cages) if (!c.b) { const [cx, cy] = heart(c), d = Math.hypot((x - cx) / (44 * k + r * .32), (y - cy) / (60 * k + r * .32)); if (d < bd) { bd = d; best = c; } } }
     if (best !== over) { over = best; dwell = 0; armed = null; } else if (over && !armed && (dwell += dt) > .5) { armed = over; armed.v += .12; sound('scoop', { i: 5, vol: .7, pan: over.x / VW * 2 - 1 }); }
     for (const c of cages) {
@@ -883,6 +885,50 @@ async function start() {
       gl.uniform4f(u.uA, c.x, c.top, hung.k, lean(c)); gl.uniform4f(u.uB, c.L, c.open, c.lit, side); gl.bindVertexArray(hung.vao); gl.drawArrays(gl.POINTS, 0, hung.n);
     }
   }
+
+  // ---------- Pulling up plants: press and hold one until it comes loose, then sweep to take more. And the garden is kept for the next visit ----------
+  const PLOT_KEY = 'iconotypes-garden', REACH = { grass: f => f.h * 1.5, sapling: (f, t) => Math.max(15, f.h * .42 * t), plume: () => 26, torch: () => 24, clock: (f, t) => t > .7 ? 30 : 12, star: (f, t) => t > .8 ? 38 : 13, flower: (f, t) => t > .75 ? 24 * Math.max(.7, f.scale) : 12 };
+  let pull = null, kept = '', keepT = 2;
+  const bendX = (f, t) => f.x + f.lean * f.h * f.g * t * t;
+  function plantAt(x, y, more = 0) {
+    let best = null, bd = 1; for (const f of flowers) {
+      if (f.old || f.g < .3) continue; const up = f.h * f.g, v = VH + 4 - y; if (v < 0 || v > up + 22) continue;
+      const t = clamp(v / up), d = Math.abs(x - bendX(f, t)) / (REACH[family(f)](f, t) + more); if (d <= bd) { bd = d; best = f; }
+    }
+    return best;
+  }
+  function grip(e) { const more = e.pointerType === 'mouse' ? 0 : 9, f = plantAt(e.clientX, e.clientY, more); if (!f) return; try { cvs.setPointerCapture(e.pointerId); } catch {} pull = { id: e.pointerId, x: e.clientX, y: e.clientY, more, f, t: 0, on: false, wait: 0 }; f.tug = Math.max(f.tug || 0, .3); }
+  addEventListener('pointermove', e => { if (pull && e.pointerId === pull.id) { pull.x = e.clientX; pull.y = e.clientY; } });
+  for (const k of ['pointerup', 'pointercancel']) addEventListener(k, e => { if (pull && e.pointerId === pull.id) pull = null; });
+  cvs.addEventListener('contextmenu', e => { if (pull) e.preventDefault(); });
+  // Out it comes: the plant lets go of its light all along its length, most of it from the head
+  function uproot(f) {
+    const i = flowers.indexOf(f); if (i < 0) return; flowers.splice(i, 1); const up = f.h * f.g, c = f.petal.slice(0, 3).map(v => clamp(v + .08)), wide = family(f) === 'grass' ? up * 1.4 : family(f) === 'sapling' ? up * .4 : 20 * f.scale;
+    for (let k = 0; k < 72; k++) { const head = k < 46 && family(f) !== 'grass', t = head ? R(.86, 1.04) : Math.random(), a = R(0, 6.2832), v = R(12, 78); tr.set([bendX(f, t) + (head || wide > 30 ? R(-1, 1) * wide : R(-3, 3)), VH + 4 - up * t + (head ? R(-1, 1) * wide * .8 : 0), Math.cos(a) * v, Math.sin(a) * v - 34, ...(k % 4 ? c : [.95, .97, 1]), now + R(0, .16)], ti++ % TN * 8); } tDirty = true;
+    sound('bloom', { vol: .55, pan: f.x / VW * 2 - 1 }); keepT = Math.min(keepT, .4);
+  }
+  function stepPull(dt) {
+    for (const f of flowers) if (f.tug) { if (!(pull && pull.f === f)) f.tug = f.tug > .02 ? f.tug * Math.exp(-dt * 6) : 0; }
+    if (pull) {
+      if (!pull.on) {
+        const f = plantAt(pull.x, pull.y, pull.more); if (f !== pull.f) { pull.f = f; pull.t = 0; }
+        if (f) { pull.t += dt; f.tug = Math.max(f.tug || 0, clamp(pull.t / .5)); if (pull.t >= .5) { pull.on = true; pull.wait = .16; pull.lx = pull.x; pull.ly = pull.y; pull.f = null; uproot(f); } }
+      } else if ((pull.wait -= dt) <= 0 && Math.hypot(pull.x - pull.lx, pull.y - pull.ly) > 5) {      // still holding: whatever it is swept across comes up too, one after another, but holding still takes only the one
+        for (let k = 1; k <= 6; k++) { const f = plantAt(pull.lx + (pull.x - pull.lx) * k / 6, pull.ly + (pull.y - pull.ly) * k / 6, pull.more); if (f) { uproot(f); pull.wait = .07; break; } } if (pull.wait <= 0) { pull.lx = pull.x; pull.ly = pull.y; }
+      }
+    }
+    if ((keepT -= dt) < 0) { keepT = 2; keepGarden(); }
+  }
+  const short = v => Math.round(v * 1e4) / 1e4;
+  function keepGarden() {
+    const s = JSON.stringify(flowers.filter(f => !f.old).map(f => [f.kind, f.shape, short(f.x / VW), short(f.goal / VH), short(f.full / VH), short(f.top / VH), short(f.lean), f.petal.map(short), short(f.scale), f.pace, f.young ? 1 : 0, Object.keys(f.others || {})]));
+    if (s !== kept) try { kept = s; localStorage.setItem(PLOT_KEY, s); } catch {}
+  }
+  for (const [on, k] of [[window, 'pagehide'], [document, 'visibilitychange']]) on.addEventListener(k, () => { if (k === 'pagehide' || document.hidden) keepGarden(); });
+  try {                                                             // last time's garden grows back as the page opens
+    for (const [kind, shape, x, goal, full, up, lean, petal, scale, pace, young, others] of JSON.parse(localStorage.getItem(PLOT_KEY) || '[]')) if (beds[shape] && KINDS[kind] && petal.length === 4 && [x, goal, full, up, lean, scale, pace].every(Number.isFinite))
+      flowers.push({ kind, shape, x: clamp(x) * VW, h: goal * VH, goal: goal * VH, full: full * VH, top: up * VH, lean, petal, scale, pace, young: !!young, others: others.length ? Object.fromEntries(others.map(k => [k, 1])) : null, g: 0, old: false, back: 0, tune: R(0, 1) });
+  } catch {}
 
   // ---------- Loop ----------
   const use = k => { gl.useProgram(progs[k].p); const u = progs[k].u; gl.uniform2f(u.uView, VW, VH); if (u.uDpr) gl.uniform1f(u.uDpr, dpr); if (u.uTime) gl.uniform1f(u.uTime, now); return u; };
@@ -919,7 +965,7 @@ async function start() {
         f.owed += dt * 16 * f.bright; while (f.owed >= 1) { f.owed--; tr.set([f.px + R(-1.5, 1.5), f.py, R(-5, 5), R(-12, 0), ...f.petal.slice(0, 3), now], ti++ % TN * 8); tDirty = true; }
         if (f.py > VH - 5) {
           if (f.from === 'dust') for (const q of flowers) if (Math.abs(q.x - f.px) < 30) feed(q, 1.016);
-          if (f.copy) { if (!f.dud) plant({ ...f.copy, x: f.px, back: 0, h: f.copy.full * R(.58, .74), scale: f.copy.scale * (f.copy.young ? 1 : .74), young: true, g: 0, old: false, lean: R(-.2, .2), tune: R(0, 1) }); }
+          if (f.copy) { if (!f.dud) plant({ ...f.copy, kind: 'dust', others: null, x: f.px, back: 0, h: f.copy.full * R(.58, .74), scale: f.copy.scale * (f.copy.young ? 1 : .74), young: true, g: 0, old: false, lean: R(-.2, .2), tune: R(0, 1) }); }
           else if (!f.dud) sprout(f.from, f.px, f.small);
           f.act = 99;
         }
@@ -929,7 +975,7 @@ async function start() {
       const S = SOWS[f.kind]; if (S && !f.seedling && f.act > S[0]) { f.seedling = true; sown.push(() => S[1](f)); }
     }
     for (const go of sown) go();
-    stepNet(dt); stepCages(dt);
+    stepNet(dt); stepCages(dt); stepPull(dt);
     for (let i = chills.length; i--;) if ((chills[i].t += dt) > 11) chills.splice(i, 1);
     for (let i = fx.length; i--;) if (fx[i].act > FX[fx[i].kind][0]) fx.splice(i, 1);
     for (let i = flowers.length; i--;) { const q = flowers[i]; q.g += q.old ? -dt * 1.3 : (q.g > .999 ? 0 : (1 - q.g) * Math.min(1, dt * q.pace)); if (q.g < 0) flowers.splice(i, 1); }
@@ -961,7 +1007,7 @@ async function start() {
     for (let k = flock.length; k--;) if (flock[k].done) flock.splice(k, 1);
     if (freeing && !flock.some(b => b.guest)) { freeing = false; [...flock].sort(() => Math.random() - .5).forEach((b, i) => restock(b, .8 + i * (small ? .75 : .42) + R(0, .5))); }      // all gone: the garden fills up again as it did at the start
     if (tagged) { if ((tagT -= dt) <= 0 || tagged.fade < .5) { $('tag').classList.remove('on'); tagged = null; } else follow(); }
-    cvs.style.cursor = net.on ? 'none' : under(mx, my) || cageAt(mx, my) ? 'pointer' : '';
+    cvs.style.cursor = net.on ? 'none' : pull && pull.on ? 'grabbing' : under(mx, my) || cageAt(mx, my) ? 'pointer' : pull ? 'grabbing' : plantAt(mx, my) ? 'grab' : '';
   }
   const wetness = f => { const t = clamp((f.act - .9) / 1.2), o = clamp((6 - f.act) / 2.2); return t * t * (3 - 2 * t) * o * o * (3 - 2 * o); };      // how much a shower is freshening the plants under it
   const pack = b => {
@@ -980,7 +1026,7 @@ async function start() {
     const lamps = [...sols.map(b => [b.px, b.py, b.reach, (.28 + .95 * b.lit) * b.fade]), ...fx.filter(f => f.kind === 'ember').map(f => [f.px, f.py - 20, vm * .3, clamp(f.act * 2.5) * clamp(2.2 - f.act) * .8]), ...fx.filter(f => f.kind === 'rain').map(f => [f.px, VH * .85, vm * .3, -.8 * wetness(f)]), ...stars.map(f => [f.hx, f.hy, vm * .26, -.55 * f.g * f.g])].sort((a, b) => Math.abs(b[3]) - Math.abs(a[3])).slice(0, 8);
     lightU.fill(0); lamps.forEach((l, j) => lightU.set(l, j * 4));
     u = use('plants'); gl.uniform4fv(u.uLight, lightU); iceU.fill(0); chills.forEach((c, j) => iceU.set([c.x, ...chill(c)], j * 3)); gl.uniform3fv(u.uIce, iceU); gl.uniform3f(u.uCur, mx, my, vm * .2); gl.bindVertexArray(vPlants); gl.drawArrays(gl.POINTS, 0, plantN);
-    const plotDirty = flowers.length !== drawn || flowers.some(f => f.old || f.g < .998) || fx.some(f => f.kind === 'rain') || chills.length > 0 || settling || wasWet; const showers = fx.filter(f => f.kind === 'rain').map(f => [f.px, wetness(f)]); wasWet = showers.length + chills.length > 0 || settling; drawn = flowers.length;       // only re-sent while something is growing or going
+    const plotDirty = flowers.length !== drawn || flowers.some(f => f.old || f.g < .998 || f.tug) || fx.some(f => f.kind === 'rain') || chills.length > 0 || settling || wasWet; const showers = fx.filter(f => f.kind === 'rain').map(f => [f.px, wetness(f)]); wasWet = showers.length + chills.length > 0 || settling; drawn = flowers.length;       // only re-sent while something is growing or going
     for (const shape in beds) {
       const [prog, v, n] = beds[shape];
       const set = flowers.filter(f => f.shape === shape); if (!set.length) continue;
@@ -991,7 +1037,7 @@ async function start() {
           let wet = 0, lit = 0; for (const [x, w] of showers) { const q = (f.x - x) / (vm * .2); wet += w * Math.exp(-q * q); } wet = Math.min(1, wet);
           if (shape !== 'star') for (const o of stars) { const q = (f.x - o.x) / (vm * .17); lit += o.g * Math.exp(-q * q); }
           const k2 = f.back, p = f.petal, m = .12 * k2, fade = dim * (1 - .24 * k2);
-          d.set([f.x, f.h * (1 + .1 * wet) * (1 - .05 * k2), Math.max(0, f.g), f.lean * (1 - .4 * wet), p[0] + (.45 - p[0]) * m, p[1] + (.6 - p[1]) * m, p[2] + (.78 - p[2]) * m, p[3] * fade * (1 + .8 * wet + .7 * Math.min(1, lit)), icing(f.x), shape === 'star' ? 1 : 0, f.scale * (1 - .05 * k2), fade], k * 12);
+          d.set([f.x, f.h * (1 + .1 * wet) * (1 - .05 * k2) * (1 + .07 * (f.tug || 0)), Math.max(0, f.g), f.lean * (1 - .4 * wet) + (f.tug ? f.tug * (reduced ? .05 : .05 * Math.sin(now * 34 + f.x)) : 0), p[0] + (.45 - p[0]) * m, p[1] + (.6 - p[1]) * m, p[2] + (.78 - p[2]) * m, p[3] * fade * (1 + .8 * wet + .7 * Math.min(1, lit) + .8 * (f.tug || 0)), icing(f.x), shape === 'star' ? 1 : 0, f.scale * (1 - .05 * k2), fade], k * 12);
         });
         gl.bindBuffer(gl.ARRAY_BUFFER, plot[shape]); gl.bufferData(gl.ARRAY_BUFFER, d, gl.DYNAMIC_DRAW);
       }
