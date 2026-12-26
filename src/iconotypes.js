@@ -3,7 +3,7 @@ import SHARDS from './iconotypes-shards.json';
 import MEAN from './mean.json';
 import ATLAS from './species.json';
 import LOG from './log.json';
-import { sound, gardenSounds, backgroundMusic, volume, soundLink } from './iconotypes-sound.js';
+import { sound, falling, gardenSounds, backgroundMusic, volume, soundLink } from './iconotypes-sound.js';
 
 // Twelve types, seven butterflies in each. The type decides what a butterfly does; the species decides how it looks.
 // speck = trail, edge light and name colour, n = how many of the type fly at once on a computer, glow = [colour, strength]
@@ -455,11 +455,11 @@ async function start() {
   }
   function netUp(e, cancel) {
     const d = net.down; if (!d || e.pointerId !== d.id) return; net.down = null;
-    if (d.moved || cancel) { if (net.hold && net.hold.mode === 'net') { if (net.hold.list.length) { net.hold.mode = 'bunch'; net.hold.t = 7; net.hold.riding = false; sound('drop'); } else net.hold = null; } return; }
+    if (d.moved || cancel) { if (net.hold && net.hold.mode === 'net') { if (net.hold.list.length) { net.hold.mode = 'bunch'; net.hold.t = 7; net.hold.riding = false; } else net.hold = null; } return; }
     if (near(e.clientX, e.clientY)) popBunch(); else { const b = under(e.clientX, e.clientY); if (b) touch(b); }
   }
   function popBunch() {                                             // one after another from the middle, bursting outwards so that what they grow is spread along the ground
-    const h = net.hold; if (!h || h.mode !== 'bunch' || net.queue.length) return; h.t = 99; const alone = h.list.length === 1; if (!alone) sound('bunch', { pan: h.x / VW * 2 - 1 });
+    const h = net.hold; if (!h || h.mode !== 'bunch' || net.queue.length) return; h.t = 99; const alone = h.list.length === 1; if (!alone) falling(h.list.length, .075, h.x / VW * 2 - 1);
     [...h.list].sort((a, b) => Math.hypot(a.px - h.x, a.py - h.y) - Math.hypot(b.px - h.x, b.py - h.y)).forEach((b, i) => net.queue.push({ b, t: i * .075, a: i * 2.4 + R(-.3, .3), alone }));
   }
   function burst({ b, a, alone }) {
