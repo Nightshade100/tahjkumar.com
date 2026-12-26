@@ -72,9 +72,9 @@
     #atlas button { font: inherit; font-size: 13px; line-height: 1.2; padding: 9px 15px; border: 0; border-radius: 999px; cursor: pointer; color: var(--muted); background: none; white-space: nowrap; transition: color .2s, background .2s; }
     #atlas button:hover, #atlas button:focus-visible, #free[aria-expanded="true"] { color: var(--fg); outline: none; background: rgba(200, 225, 255, .1); }
     #free { margin-left: auto; } #atlas #shut { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; margin-right: -10px; } #free[hidden] + #shut { margin-left: auto; } #shut svg { width: 17px; height: 17px; }
-    #release { position: absolute; top: calc(100% - 8px); right: var(--pad); display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 18px; border-radius: 24px; font-size: 13px; line-height: 1.35; background: rgb(13, 17, 23); border: 1px solid rgba(200, 225, 255, .2); box-shadow: 0 10px 40px rgba(0, 0, 0, .6);
+    #release { position: absolute; top: calc(100% - 8px); right: var(--pad); display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 24px; font-size: 13px; line-height: 1.35; background: rgb(13, 17, 23); border: 1px solid rgba(200, 225, 255, .2); box-shadow: 0 10px 40px rgba(0, 0, 0, .6);
       opacity: 0; visibility: hidden; transform: translateY(-8px) scale(.98); transform-origin: top right; transition: opacity .22s, transform .3s cubic-bezier(.2,.7,.2,1), visibility 0s .3s; }
-    #release.on { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; } #release span { margin-right: 8px; }
+    #release.on { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
     #atlas #erase { color: #ffb3b3; background: rgba(255, 110, 110, .16); } #atlas #erase:hover, #atlas #erase:focus-visible { color: #ffe1e1; background: rgba(255, 110, 110, .32); }
     #plates { padding: 14px var(--pad) 0; max-width: 1720px; margin: 0 auto; }
     #plates section { margin-bottom: 54px; } #plates h3 { display: flex; align-items: baseline; gap: 12px; margin-bottom: 18px; font-weight: 500; font-size: 19px; letter-spacing: -.015em; line-height: 1; } .type { color: var(--c); } .type.no { color: rgba(220, 234, 255, .3); }
@@ -96,7 +96,7 @@
     details p { margin: 12px 0; } #credits { list-style: none; columns: 3 300px; column-gap: 30px; } #credits li { break-inside: avoid; padding: 2px 0; overflow-wrap: anywhere; } #credits a { text-decoration: underline; text-underline-offset: 2px; text-decoration-color: rgba(220, 234, 255, .3); }
     @media (max-width: 1080px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
     @media (max-width: 860px) { #log { padding: 12px; } #card { grid-template-columns: 1fr; width: min(480px, 100%); min-height: 0; } #plate { margin: 0; padding: 52px 28px 0; border: 0; background: none; --w: min(270px, calc(250px * var(--r, 1.4)), 72vw); } #wingspan { margin-top: 14px; } #entry { margin: 0; padding: 26px 30px 34px; background: none; } #name { margin: 0; font-size: 31px; line-height: 35px; } #latin { font-size: 18px; } #fact { margin: 16px 0 22px; font-size: 20px; line-height: 28px; } #card dl { gap: 12px; } #card dl div { grid-template-columns: 104px minmax(0, 1fr); font-size: 16px; line-height: 23px; } #times { margin-top: 18px; } #atlas #done { top: 10px; right: 10px; } }
-    @media (max-width: 620px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 16px; } #atlas header { gap: 8px 12px; } #atlas h2 { display: none; } #atlas #free { padding: 9px 12px; } #release { left: var(--pad); flex-wrap: wrap; justify-content: flex-end; padding: 14px 8px 8px 18px; } #release span { flex: 1 1 100%; margin: 0 0 6px; } }
+    @media (max-width: 620px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 16px; } #atlas header { gap: 8px 12px; } #atlas h2 { display: none; } #atlas #free { padding: 9px 12px; } }
 
     /* First time a species is found: "You found Paper kite" at the top, "3/84 butterflies found" at the bottom */
     .pop { position: fixed; z-index: 3; left: 50%; padding: 8px 16px; border-radius: 999px; white-space: nowrap; pointer-events: none; background: rgba(9, 12, 17, .82); border: 1px solid rgba(200, 225, 255, .2); line-height: 1.2;
@@ -112,7 +112,7 @@
     #nogl { display: none; position: fixed; inset: 0; place-items: center; padding: var(--pad); text-align: center; line-height: 1.5; } .nogl #nogl { display: grid; } .nogl #count, .nogl #clear, .nogl #net, .nogl #sound { display: none; }
     @media (prefers-reduced-motion: reduce) { #atlas, #release, #log, #card, #plates img { transition-duration: .01s; transform: none; } .pop { --from: 0 !important; transition-duration: .2s; filter: none; } }
   </style>
-  <script type="module" src="iconotypes.js?v=636aa60d"></script>
+  <script type="module" src="iconotypes.js?v=2867fb0c"></script>
 </head>
 <body>
   <canvas id="garden" role="img" aria-label="Butterflies flying over a dark garden. Click one to see what it does"></canvas>
@@ -131,7 +131,7 @@
       <h2>Gallery</h2><span id="total"></span>
       <button id="free" type="button" aria-expanded="false" aria-controls="release">Free the butterflies</button>
       <button id="shut" type="button" aria-label="Close gallery" title="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
-      <div id="release" role="group" aria-label="Free the butterflies?" inert><span>Free them all and start from 0?</span><button id="keep" type="button">Cancel</button><button id="erase" type="button">Delete progress</button></div>
+      <div id="release" role="group" aria-label="Free the butterflies?" inert><button id="keep" type="button">Cancel</button><button id="erase" type="button">Delete progress</button></div>
     </header>
     <div id="plates"></div>
     <details id="credit"><summary>Photo credits</summary><p>Photos from Wikimedia Commons, cut out and straightened for this garden. The changed pictures are shared under the same licences.</p><ul id="credits"></ul></details>

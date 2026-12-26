@@ -402,7 +402,7 @@ async function start() {
   };
   const KEY = 'iconotypes'; let caught = {}; try { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); for (const s of ALL) if (o[s.key] > 0) caught[s.key] = o[s.key] | 0; } catch {}      // { species: how many times }, kept for future visits
   const have = () => ALL.filter(s => caught[s.key]).length, unlocked = () => common.every(k => BY[k].some(s => caught[s.key]));
-  const flock = [], fx = [], names = Object.keys(KINDS), common = names.filter(k => k !== 'nova');
+  let freeing = false; const flock = [], fx = [], names = Object.keys(KINDS), common = names.filter(k => k !== 'nova');
   // Which species comes next: usually one that has not been caught yet, and never one that is already here if that can be helped
   const pick = a => a[Math.random() * a.length | 0];
   function choose(kind, not) { const here = new Set(flock.map(b => b.sp)), free = BY[kind].filter(s => !here.has(s) && s !== not), fresh = free.filter(s => !caught[s.key]), sp = pick(fresh.length && (kind === 'nova' || Math.random() < .85) ? fresh : free.length ? free : BY[kind]); fetchWing(sp); return sp; }
@@ -413,7 +413,7 @@ async function start() {
   // Everyone arrives from the left or right edge: a trickle when the page opens, then one for each that is popped
   function arrive(b) {
     const right = Math.random() < .5; b.size = base() * b.depth; b.x = b.px = right ? VW + b.size : -b.size; b.y = b.py = R(.12, .72) * VH;
-    b.dir = (right ? Math.PI : 0) + R(-.45, .45); b.turn = 0; b.speed = 110; b.fade = 1; b.act = -1; b.lit = b.warm = b.owed = b.ice = 0; b.visit = b.kind === 'nova' ? NOVA_STAY : R(40, 80); b.leave = 0; b.rush = false; b.near = b.chase = false; b.net = null; b.tuck = 0; b.ease = 1; b.ease = 1;
+    b.dir = (right ? Math.PI : 0) + R(-.45, .45); b.turn = 0; b.speed = 110; b.fade = 1; b.act = -1; b.lit = b.warm = b.owed = b.ice = 0; b.visit = b.kind === 'nova' ? NOVA_STAY : R(30, 65); b.free = false; b.leave = 0; b.rush = false; b.near = b.chase = false; b.net = null; b.tuck = 0; b.ease = 1; b.ease = 1;
   }
   [...flock].sort(() => Math.random() - .5).forEach((b, i) => { b.wait = 1 + i * (small ? .75 : .42) + R(0, .5); });
   flock.sort((a, b) => a.depth - b.depth);                          // small (far) ones behind
@@ -544,15 +544,15 @@ async function start() {
     for (const q of flowers) q.old = true;
     for (const c of chills) c.t = Math.max(c.t, 9.4);
     for (let i = fx.length; i--;) if (fx[i].kind === 'seed') fx.splice(i, 1); else fx[i].seedling = true;
-    for (const b of flock) { if (b.fade > 0) { b.leave = b.x > VW / 2 ? 1 : -1; b.rush = true; b.ice = 0; b.act = -1; } else if (b.kind !== 'nova') b.wait = R(4, 12); }
+    for (const b of flock) { if (b.guest) continue; if (b.fade > 0) { b.leave = b.x > VW / 2 ? 1 : -1; b.rush = true; b.ice = 0; b.act = -1; } else if (b.kind !== 'nova') b.wait = R(4, 12); }
   }
   function steer(b, dt, lights, chasers) {
     b.T += dt; const reach = clamp(Math.min(VW, VH) * .068, 42, 84), pace0 = clamp(VW * .085, 58, 150) * (.7 + .4 * b.depth) * (reduced ? .4 : 1);
     if (b.ice > 0) { b.speed = 0; b.y += 5 * dt; return; }                         // frozen in mid-air
     const drift = Math.sin(b.T * 1.1 + b.wob) * 1.1 + Math.sin(b.T * 2.7 + b.wob * 3) * .8;
-    if (b.guest) { b.turn += (clamp(wrap(-Math.PI / 2 + b.tilt - b.dir) * 2.6 + drift * 1.1, -4, 4) - b.turn) * Math.min(1, dt * 5); b.dir += b.turn * dt; b.speed += (b.top - b.speed) * Math.min(1, dt * 1.1); b.x += Math.cos(b.dir) * b.speed * dt; b.y += Math.sin(b.dir) * b.speed * dt; return; }      // set free: up and away
-    let tx = mx, ty = my, r = reach, follow = chasers.includes(b) && !b.leave; const mine = follow;
-    if (!follow && !b.leave && b.kind !== 'sol') for (const l of lights) { const q = Math.hypot(l.x - b.x, l.y - b.y); if (l.lit > .5 && q < l.reach * 1.7) { follow = true; tx = l.x; ty = l.y; r = reach * (1.1 + b.rank * 1.5); break; } }
+    if (b.guest) { const up = drift * 1.25 + clamp(wrap(-Math.PI / 2 + b.tilt - b.dir), -1.2, 1.2) * 1.5; b.turn += (clamp(up, -2.8, 2.8) - b.turn) * Math.min(1, dt * 7); b.dir += b.turn * dt; b.speed += (pace0 * 1.55 * (1 + .18 * Math.sin(b.T * 1.6 + b.wob)) - b.speed) * Math.min(1, dt * 3); b.x += Math.cos(b.dir) * b.speed * dt; b.y += Math.sin(b.dir) * b.speed * dt; return; }      // set free: the usual fluttering, drifting upwards
+    let tx = mx, ty = my, r = reach, follow = chasers.includes(b) && !b.leave && !b.free; const mine = follow;
+    if (!follow && !b.leave && !b.free && b.kind !== 'sol') for (const l of lights) { const q = Math.hypot(l.x - b.x, l.y - b.y); if (l.lit > .5 && q < l.reach * 1.7) { follow = true; tx = l.x; ty = l.y; r = reach * (1.1 + b.rank * 1.5); break; } }
     let want, agility, pace;
     if (follow) {                                                    // playful arcs around the cursor, or around a lit Sol
       if (!b.near || (b.goalT -= dt) <= 0 || Math.hypot(tx + b.goal[0] - b.x, ty + b.goal[1] - b.y) < reach * .45) {
@@ -562,7 +562,7 @@ async function start() {
       b.near = true; const gx = clamp(tx + b.goal[0], 30, VW - 30), gy = clamp(ty + b.goal[1], 30, VH - 30); want = wrap(Math.atan2(gy - b.y, gx - b.x) - b.dir) * 4.5 + drift * .5; agility = 5.2; pace = mine ? clamp(VW * .1, 70, 190) * (reduced ? .4 : 1) / pace0 * (1.15 + .25 * Math.sin(b.T * 2.3 + b.wob)) : 1.2;
     } else {
       if (b.leave) { b.near = false; b.turn += (clamp(wrap((b.leave > 0 ? 0 : Math.PI) - b.dir) * 3 + drift * .6, -3, 3) - b.turn) * Math.min(1, dt * 7); b.dir += b.turn * dt; b.speed += ((b.rush ? Math.max(260, VW * .3) : pace0 * 1.25) - b.speed) * Math.min(1, dt * 3); b.x += Math.cos(b.dir) * b.speed * dt; b.y += Math.sin(b.dir) * b.speed * dt; return; }
-      b.near = false; const m = Math.min(VW, VH) * .14, low = VH * .8, out = Math.max(m - b.x, b.x - (VW - m), m - b.y, b.y - low, 0) / m;
+      b.near = false; const m = Math.min(VW, VH) * .14, low = VH * .8, out = Math.max(...(b.free ? [] : [m - b.x, b.x - (VW - m), m - b.y]), b.y - low, 0) / m;
       want = drift + wrap(Math.atan2(VH * .42 - b.y, VW / 2 - b.x) - b.dir) * 4 * Math.min(1, out); agility = 2.8; pace = 1 + .18 * Math.sin(b.T * 1.6 + b.wob);
       if (b.lit > .3) { const low = clamp((VH * .72 - b.y) / (VH * .2), -1, 1); want += wrap(Math.atan2(low, Math.cos(b.dir) < 0 ? -.8 : .8) - b.dir) * 2.6 * b.lit; }      // a lit Sol dips down to the flowers
       for (const o of flock) if (o !== b && o.fade > .5) { const ex = b.x - o.x, ey = b.y - o.y, q = Math.hypot(ex, ey); if (q < b.size * 1.5 && q > 0) want += wrap(Math.atan2(ey, ex) - b.dir) * 1.2 * (1 - q / (b.size * 1.5)); }     // give each other room
@@ -619,15 +619,12 @@ async function start() {
     $('atlas').classList.toggle('on', on); $('atlas').inert = !on; for (const e of document.body.children) if (e.id !== 'atlas') e.inert = on; $('count').setAttribute('aria-expanded', on); (on ? $('shut') : $('count')).focus({ preventScroll: true }); if (!on) $('count').blur();
   }
   const asking = on => { $('release').classList.toggle('on', on); $('release').inert = !on; $('free').setAttribute('aria-expanded', on); };
-  // Set them free: a few of the ones that were caught take off from where they are in the gallery, and it all starts again
+  // Set them free: the garden empties, every butterfly that was caught rises from the flowers one after another and flutters away, then the usual ones come back
   function setFree() {
-    const got = ALL.filter(s => caught[s.key]), spot = s => { const r = cells[s.key][1].getBoundingClientRect(); return r.top > -20 && r.bottom < VH + 20 ? [r.left + r.width / 2, r.top + r.height / 2] : null; }, mix = a => a.map(v => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map(v => v[1]);
-    const seen = mix(got.filter(spot)), rest = mix(got.filter(s => !spot(s))), most = small ? 8 : 14, n = Math.max(most - rest.length, Math.ceil(most * .6)), go = [...seen.slice(0, n), ...rest].slice(0, most);
-    go.forEach((s, i) => {
-      const at = spot(s) || [R(.1, .9) * VW, VH * R(.78, 1.02)], b = hatch(s.kind, true); b.sp = s; fetchWing(s); b.guest = true; b.depth = R(1.05, 1.6); b.tilt = (at[0] / VW - .5) * 1.1 + R(-.35, .35); b.top = VH * R(.3, .46); b.rank = 0; b.wait = .02 + i * .05; b.at = at; flock.push(b);
-    });
-    caught = {}; save(); $('net').classList.remove('on'); toggleNet(false);
-    for (let i = flock.length; i--;) { const b = flock[i]; if (b.kind !== 'nova' || b.guest) continue; if (b.fade > 0) b.leave = b.x > VW / 2 ? 1 : -1; else flock.splice(i, 1); }
+    const go = ALL.filter(s => caught[s.key]).map(s => [Math.random(), s]).sort((a, b) => a[0] - b[0]).map(v => v[1]), gap = clamp(26 / go.length, .3, .8); let from = Math.random();
+    caught = {}; save(); $('net').classList.remove('on'); toggleNet(false); fx.length = 0; freeing = true;
+    for (let i = flock.length; i--;) { const b = flock[i]; if (b.kind === 'nova' || b.guest) flock.splice(i, 1); else { b.fade = 0; b.wait = 1; b.leave = b.lit = b.warm = b.ice = 0; b.act = -1; b.rush = b.free = false; } }
+    go.forEach((s, i) => { const b = hatch(s.kind, true); b.sp = s; fetchWing(s); b.guest = true; from = (from + .382 + R(-.08, .08)) % 1; b.from = .08 + .84 * from; b.tilt = (b.from - .5) * .5 + R(-.4, .4); b.wait = .7 + i * gap + R(0, .1); flock.push(b); });
     hush(); tally(); atlas(false); sound('clear');
   }
   const sure = on => { $('sure').classList.toggle('on', on); $('clear').setAttribute('aria-expanded', on); };       // the bin asks before it clears anything
@@ -702,22 +699,19 @@ async function start() {
     for (let i = flowers.length; i--;) { const q = flowers[i]; if (q.old) continue; if (q.shape === 'star') q.goal = Math.max(q.goal, around(q.x) + VH * .04); const t = q.shape === 'star' ? 0 : clamp((later++ - front) / front), d = t - q.back, u = q.goal - q.h; if (Math.abs(d) > .004) { q.back += d * Math.min(1, dt * .8); settling = true; } if (Math.abs(u) > .2) { q.h += u * Math.min(1, dt * .9); settling = true; } }
     flock.forEach(b => {
       const stay = shown === want || b.rank * want < shown;
-      if (b.wait > 0) { if (!stay || (b.wait -= dt) > 0) return; if (wing[b.sp.i] !== 2) { fetchWing(b.sp); b.wait = .25; return; } arrive(b); if (b.guest) { [b.x, b.y] = b.at; b.px = b.x; b.py = b.y; b.dir = -Math.PI / 2 + b.tilt; b.speed = 60; } }          // not here yet
+      if (b.wait > 0) { if (freeing && !b.guest || !stay || (b.wait -= dt) > 0) return; if (wing[b.sp.i] !== 2) { fetchWing(b.sp); b.wait = .25; return; } arrive(b); if (b.guest) { b.x = b.px = b.from * VW; b.y = b.py = VH + b.size * .9; b.dir = -Math.PI / 2 + b.tilt + R(-.5, .5); } }          // not here yet
       if (!stay) { b.fade -= dt; if (b.fade <= 0) { b.fade = 0; b.wait = 1; return; } }
       b.tuck = (b.tuck || 0) + ((b.net ? 1 : 0) - (b.tuck || 0)) * Math.min(1, dt * (b.net ? 6 : 1.8)); b.size = base() * b.depth * (1 - .34 * b.tuck); b.reach = Math.min(VW, VH) * (.13 + .3 * b.lit);
       if (b.net) carry(b, dt); else steer(b, dt, lights, chasers);
-      // Nobody stays for good: after a minute or so each one flies off and a different species of its type comes in. Caught ones go sooner, and only one or two leave at once
-      if (b.kind !== 'nova' && !b.guest && !b.net && !b.leave && b.act < 0 && b.ice <= 0 && (b.visit -= dt * (caught[b.sp.key] ? 1.5 : 1)) <= 0) { if (flock.filter(o => o.leave && !o.rush && o.fade > 0).length >= (small ? 1 : 2)) b.visit = R(1, 3); else b.leave = b.x > VW / 2 ? 1 : -1; }
-      if (b.kind === 'nova' && b.ice <= 0 && !b.net) {
-        if (!b.leave && (b.visit -= dt) <= 0) b.leave = b.x > VW / 2 ? 1 : -1;
-      }
+      // Nobody stays for good. When its time is up a butterfly keeps wandering as before, but the edges stop turning it back, so sooner or later it strays off and a different species of its type comes in
+      if (!b.guest && !b.net && b.act < 0 && b.ice <= 0) b.visit -= dt * (b.kind !== 'nova' && caught[b.sp.key] ? 1.5 : 1); b.free = b.visit <= 0 && b.act < 0 && !b.net && !b.guest;
       if (b.guest && (b.y < -b.size || b.x < -b.size || b.x > VW + b.size)) { b.done = true; return; }
-      if (b.leave && (b.x < -b.size || b.x > VW + b.size)) { b.fade = 0; b.wait = b.kind === 'nova' ? NOVA_GAP() : R(1.5, 5); b.done = b.kind === 'nova' && !unlocked(); b.sp = choose(b.kind, b.sp); return; }
+      if ((b.leave || b.free) && (b.x < -b.size || b.x > VW + b.size || b.y < -b.size)) { b.fade = 0; b.wait = b.kind === 'nova' ? NOVA_GAP() : R(1.5, 5); b.done = b.kind === 'nova' && !unlocked(); b.sp = choose(b.kind, b.sp); return; }
       if (b.ice > 0) b.ice -= dt;
       b.phase += dt * (9 + 3.5 * Math.sin(b.T * .8 + b.wob) + (b.near ? 2.5 : 0)) * (reduced ? .4 : 1) * (b.ice > 0 ? 0 : 1);
       b.px = b.x; b.py = b.y - Math.sin(b.phase - .8) * b.size * .06; b.head = -b.dir - Math.PI / 2; b.a = .42 + .62 * Math.sin(b.phase);
       b.rx = .35 + .1 * Math.sin(b.T * 1.7); b.ry = .15 * Math.sin(b.T * 1.1 + b.wob) + b.turn * .1;
-      if (b.act >= 0 && (b.act += dt) > 9) { b.act = -1; if (b.kind === 'sol' && !b.net && !b.leave && !b.guest) b.leave = b.x > VW / 2 ? 1 : -1; }      // once its light has faded, Sol makes way for another
+      if (b.act >= 0 && (b.act += dt) > 9) { b.act = -1; if (b.kind === 'sol') b.visit = 0; }      // once its light has faded, Sol makes way for another
       if (b.kind === 'sol') b.lit += ((b.act >= 0 && b.act < 7.4 ? 1 : 0) - b.lit) * Math.min(1, dt * (b.act >= 0 && b.act < 7.4 ? 3.2 : 1.3));
       let w = 0; if (b.kind !== 'sol') for (const l of lights) { const q = Math.hypot(l.x - b.x, l.y - b.y) / l.reach; w += Math.exp(-q * q * 3) * l.lit; } b.warm += (Math.min(1, w) - b.warm) * Math.min(1, dt * 6);
       if (b.ice <= 0 && b.fade > .5) {                                    // a faint wake of specks
@@ -727,6 +721,7 @@ async function start() {
       }
     });
     for (let k = flock.length; k--;) if (flock[k].done) flock.splice(k, 1);
+    if (freeing && !flock.some(b => b.guest)) { freeing = false; [...flock].sort(() => Math.random() - .5).forEach((b, i) => { b.sp = choose(b.kind); b.wait = .8 + i * (small ? .75 : .42) + R(0, .5); }); }      // all gone: the garden fills up again as it did at the start
     if (tagged) { if ((tagT -= dt) <= 0 || tagged.fade < .5) { $('tag').classList.remove('on'); tagged = null; } else follow(); }
     cvs.style.cursor = net.on ? 'none' : under(mx, my) ? 'pointer' : '';
   }
