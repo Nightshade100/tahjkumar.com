@@ -217,6 +217,15 @@ async function start() {
         float a = smoothstep(0., .1, uT) * (1. - smoothstep(9.5 + 2. * h, 11.5 + 2. * h, uT)) * mix(1., .55 + .45 * sin(uTime * (.8 + 2. * h) + h * 50.), e) * (.5 + .9 * aP.z) * (1. - .75 * smoothstep(.6, .98, aP.y));
         vC = vec4(mix(mix(vec3(.72, .8, 1.), vec3(1., .88, .76), step(.7, h)), vec3(.86, .76, 1.), step(.88, h)), a); gl_PointSize = (1.7 + 1.3 * aP.z + 13. * big) * uDpr; gl_Position = vec4(q.x / uView.x * 2. - 1., 1. - q.y / uView.y * 2., 0., 1.);
       }`, `${FHEAD} in vec4 vC; void main() { vec2 q = (gl_PointCoord - .5) * 2.; float r = length(q), m = fwidth(q.x) < .25 ? exp(-r * r * 26.) * 1.2 + exp(-r * 4.) * .3 * (1. - r) : 1. - smoothstep(.36, 1., r); o = vec4(vC.rgb * vC.a * max(m, 0.), 0.); }`],
+    // A cage, or the string it hangs from: turns about the point where the string meets the ceiling; its arches spread a little when it opens
+    cage: [`${COMMON}
+      layout(location=0) in vec4 aP; layout(location=1) in vec2 aQ; uniform vec4 uA, uB; uniform vec3 uHue; uniform float uTime, uFine; out vec4 vC;                  // aP: x, y, front or back, seed · aQ: brightness, how white · uA: where it hangs, scale, lean · uB: length of string, open, lit, side to draw (0 = all)
+      void main() {
+        vec2 p = aP.xy * uA.z; p.x *= 1. + .3 * uB.y * smoothstep(20., 105., aP.y); p.y += uB.x; float s = sin(uA.w), c = cos(uA.w); vec2 q = uA.xy + vec2(p.x * c - p.y * s, p.x * s + p.y * c);
+        float a = aQ.x * (.8 + .2 * sin(uTime * (1. + aP.w) + aP.w * 40.)) * (.82 + .5 * uB.z), glint = pow(.5 + .5 * sin(uTime * (.6 + aP.w) + aP.w * 90.), 40.) * step(.86, fract(aP.w * 7.7));
+        vC = vec4(mix(uHue, vec3(1.), aQ.y * aP.w * .55 + .12 * uB.z) * a + vec3(.8, .95, 1.) * glint * .4 * aQ.x, 1.); gl_PointSize = (1.55 + .35 * uB.z + .7 * glint) * uFine * uDpr;
+        gl_Position = uB.w * aP.z < 0. ? vec4(2., 2., 0., 1.) : vec4(q.x / uView.x * 2. - 1., 1. - q.y / uView.y * 2., 0., 1.);
+      }`, `${FHEAD} in vec4 vC; void main() { ${DOT} o = vec4(vC.rgb * g, 0.); }`],
     // The butterfly net, in the same specks as the plants: a hoop, a soft mesh bag that trails behind, and a handle
     net: [`${COMMON}
       layout(location=0) in vec4 aP; uniform vec4 uA, uB; uniform float uTime; out vec4 vC;                                           // aP: part (0 hoop, 1 and -1 mesh, 2 handle, 3 grip), angle or along, down the bag or across, seed · uA: x y size strength · uB: how the bag trails, how lit
@@ -410,7 +419,8 @@ async function start() {
   function missing() { const count = k => recent.filter(q => q === k).length, k = common.reduce((a, b) => count(b) > count(a) ? b : a); if (count(k) < 2) return []; const here = new Set(flock.map(b => b.sp)), gone = BY[k].filter(s => !here.has(s)), fresh = gone.filter(s => !caught[s.key]); return fresh.length ? fresh : gone; }
   function any() { const m = missing(), sp = pick(m.length && Math.random() < 1 / 3 ? m : USUAL); fetchWing(sp); return sp; }
   function choose(kind) { const here = new Set(flock.map(b => b.sp)), free = BY[kind].filter(s => !here.has(s)), fresh = free.filter(s => !caught[s.key]), sp = pick(fresh.length ? fresh : free.length ? free : BY[kind]); fetchWing(sp); return sp; }      // Nova: one not caught yet if possible
-  function restock(b, wait) { b.sp = any(); b.kind = b.sp.kind; b.wait = wait; }
+  function restock(b, wait) { if (b.extra) { b.done = true; b.wait = 1e9; return; }       // let out of a cage: its place in the garden has long been filled
+    b.sp = any(); b.kind = b.sp.kind; b.wait = wait; }
   const base = () => clamp(Math.min(VW, VH) * .056, 34, 66);
   const hatch = (kind, first, sp = kind ? choose(kind) : any()) => ({ kind: sp.kind, sp, x: -999, y: 0, wait: 0, dir: 0, turn: 0, speed: 60, depth: kind === 'nova' ? 1.35 : R(.78, 1.5), phase: R(0, 6), wob: R(0, 6), T: R(0, 60), goal: [0, 0], goalT: 0, near: false, act: -1, hit: [0, 0], lit: 0, warm: 0, ice: 0, owed: 0, px: 0, py: 0, a: 0, rx: 0, ry: 0, head: 0, reach: 100, size: 50, fade: 0, rank: first ? 0 : Math.random() });
   const want = small ? 11 : 22; for (let i = 0; i < want; i++) flock.push(hatch(null, i < 11));      // how many fly at once
@@ -428,7 +438,7 @@ async function start() {
   const under = (x, y) => { let best = null, bd = 1e9; for (const b of [...flock, ...fx]) { if (b.guest || (b.side ? b.gen >= SPLITS || b.act < .3 || b.act > 90 : b.act >= 0 || b.fade < .5)) continue; const d = Math.hypot(x - b.px, y - b.py) - b.size * .25; if (d < Math.max(24, b.size * .4) && d < bd) { bd = d; best = b; } } return best; };
   cvs.addEventListener('pointerdown', e => {
     xy(e); if (net.on && e.button === 0) { netDown(e); return; }
-    const b = under(mx, my); if (!b) return;
+    let b = under(mx, my); if (!b) { const c = cageAt(mx, my); if (!c) return; if (e.button === 0) { letOut(c); return; } b = c.b; }
     if (e.button === 1) { if (caught[b.sp.key]) { label(b); sound('label'); } return; }      // middle click: name one they have already found
     if (e.button === 0) touch(b);
   });
@@ -457,8 +467,9 @@ async function start() {
   }
   function netUp(e, cancel) {
     const d = net.down; if (!d || e.pointerId !== d.id) return; net.down = null;
+    if (d.moved && !cancel && stash()) return;
     if (d.moved || cancel) { if (net.hold && net.hold.mode === 'net') { if (net.hold.list.length) { net.hold.mode = 'bunch'; net.hold.t = 7; net.hold.riding = false; } else net.hold = null; } return; }
-    if (near(e.clientX, e.clientY)) popBunch(); else { const b = under(e.clientX, e.clientY); if (b) touch(b); }
+    if (near(e.clientX, e.clientY)) popBunch(); else { const b = under(e.clientX, e.clientY), c = b ? null : cageAt(e.clientX, e.clientY); if (b) touch(b); else if (c) letOut(c); }
   }
   function popBunch() {                                             // one after another from the middle, bursting outwards so that what they grow is spread along the ground
     const h = net.hold; if (!h || h.mode !== 'bunch' || net.queue.length) return; h.t = 99; const alone = h.list.length === 1; noteNet(h.list); if (!alone || h.list[0].kind === 'nova') falling(h.list.length, .075, h.x / VW * 2 - 1);
@@ -630,7 +641,7 @@ async function start() {
     const go = ALL.filter(s => caught[s.key]).map(s => [Math.random(), s]).sort((a, b) => a[0] - b[0]).map(v => v[1]), gap = Math.min(.16, 2 / go.length); let from = Math.random();
     top('gallery', have()); top('same', most()); top('free', 1); caught = {}; save(); here = []; recent.length = 0; keepLuck(); check(true); rare(); toggleNet(false); fx.length = 0; freeing = true;
     for (let i = flock.length; i--;) { const b = flock[i]; if (b.kind === 'nova' || b.guest) flock.splice(i, 1); else { b.fade = 0; b.wait = 1; b.leave = b.lit = b.warm = b.ice = 0; b.act = -1; b.rush = b.free = false; } }
-    go.forEach((s, i) => { const b = hatch(s.kind, true); b.sp = s; fetchWing(s); b.guest = true; from = (from + .382 + R(-.08, .08)) % 1; b.from = .08 + .84 * from; b.tilt = (b.from - .5) * .3 + R(-.3, .3); b.wait = .4 + i * gap; flock.push(b); });
+    go.forEach((s, i) => { const b = hatch(s.kind, true); b.sp = s; fetchWing(s); b.guest = true; from = (from + .382 + R(-.08, .08)) % 1; b.from = .08 + .84 * from; b.tilt = (b.from - .5) * .3 + R(-.3, .3); b.wait = .4 + i * gap; flock.push(b); }); openCages();
     hush(); tally(); atlas(false); sound('clear');
   }
   const sure = on => { $('sure').classList.toggle('on', on); $('clear').setAttribute('aria-expanded', on); };       // the bin asks before it clears anything
@@ -680,7 +691,7 @@ async function start() {
   const LIST = [
     ...STEPS.total.map((g, i) => [`total${g}`, CALLED.total[i], g, total, `Catch ${g.toLocaleString()} butterflies`]),
     ...names.flatMap(k => STEPS[k === 'nova' ? k : 'type'].map((g, i) => [`${k}${g}`, CALLED[k][i], g, () => feats.n[k], `Catch ${g} ${KINDS[k].name}`])),
-    ...common.map(k => [`set${k}`, CALLED[k][3], 7, () => feats.best[k], `Pop all seven ${KINDS[k].name} in one net`]), ...MORE.map(([id, name, text, g, v]) => [id, name, g, v, text]),
+    ...common.map(k => [`set${k}`, CALLED[k][3], 7, () => feats.best[k], `All seven ${KINDS[k].name} in the cages, or popped in one net`]), ...MORE.map(([id, name, text, g, v]) => [id, name, g, v, text]),
   ];
   const keepFeats = () => { try { localStorage.setItem(FEATS, JSON.stringify(feats)); } catch {} }, earned = () => LIST.filter(f => feats.done[f[0]]).length;
   let fresh = [], earnT = 0;
@@ -766,6 +777,94 @@ async function start() {
   addEventListener('keydown', e => { if (e.key === 'Escape' && panel) { sound('close'); showFeats(false); $('feats').focus(); } });
   addEventListener('resize', () => { if (panel) { chart(); paint(); } });
   check(true);
+  // ---------- Seven cages on leafy strings: carry a butterfly over with the net, wait a moment, let go. Click one to let it out ----------
+  const CAGES = 'iconotypes-cages', cages = Array.from({ length: 7 }, (_, i) => ({ i, b: null, in: 1, a: 0, v: 0, lit: 0, open: 0, tint: 0, hue: [.36, .84, .79] })), hung = { k: 1, small: false };
+  let armed = null, over = null, dwell = 0, fin = null;
+  const caged = () => cages.filter(c => c.b).map(c => c.b), keepCages = () => { try { localStorage.setItem(CAGES, JSON.stringify(cages.map(c => c.b && !c.gone ? c.b.sp.key : null))); } catch {} };
+  {                                                                 // one cage: five petal arches, a ring, a small flower on top. Points are x, y, which side (front or back), seed, brightness, how white
+    const o = [], H = 102, W = 34, r = u => u < .42 ? W * Math.pow(Math.sin(u / .42 * Math.PI / 2), .8) : W, P = (A, u, a = 1, k = 1) => { const z = Math.sin(A), q = r(u) * k; o.push(Math.cos(A) * q + R(-.3, .3), 6 + u * H + z * q * .19 + R(-.3, .3), z >= 0 ? 1 : -1, Math.random(), (z >= 0 ? .95 : .34) * a, z >= 0 ? .36 : 0); };
+    for (let k = 0; k < 5; k++) { const c = k * 1.25664 + 1.5708; for (const d of [-1, 1]) for (let i = 0; i < 92; i++) { const t = Math.random(); P(c + d * .62832 * Math.pow(Math.sin(Math.min(1, t * 1.5) * 1.5708), .75), .2 + .8 * t); } for (let i = 0; i < 20; i++) P(c, R(0, .2), .9); }
+    for (let i = 0; i < 190; i++) P(R(0, 6.2832), 1, 1, 1.03);
+    for (let i = 0; i < 104; i++) { const a = R(0, 6.2832), q = 8 * Math.abs(Math.cos(a * 2.5)) ** .6 * (Math.random() < .66 ? 1 : Math.sqrt(Math.random())); o.push(Math.cos(a) * q, 3 + Math.sin(a) * q * .85, 1, Math.random(), .95, .35); } for (let i = 0; i < 12; i++) o.push(R(-1.5, 1.5), 3 + R(-1.5, 1.5), 1, Math.random(), 1, 1);
+    hung.vao = vao([[buf(new Float32Array(o)), [4, 2]]]); hung.n = o.length / 6;
+  }
+  // Evenly across, at very different heights; on a narrow screen they are smaller and start below the buttons
+  function hang() {
+    const slim = VW < 900, m = slim ? Math.max(31, VW * .08) : Math.max(190, VW * .146), gap = (VW - 2 * m) / 6, k = Math.min(gap / 97, VH / 620, slim ? 1 : Math.max(1, Math.min(1.25, VH / 800))), H = Math.max(VH, 360); hung.k = k; hung.small = k < .75; const o = [], push = (x, y, a) => o.push(x, y, 1, Math.random(), a, .1);
+    cages.forEach((c, i) => {
+      c.x = m + gap * i; c.top = slim ? 50 : 0; c.L = (slim ? [.1, .028, .187, .069, .233, .044, .141] : [.217, .076, .375, .147, .454, .055, .292])[i] * H; c.from = o.length / 6; const leaf = k < .75 ? 8.5 : 15, f = v => slim ? Math.min(1, v / 22) : 1;
+      for (let v = 0; v < c.L; v += 1.5) push(R(-.4, .4) + Math.sin((c.L - v) * .021) * 3.2 * Math.min(1, (c.L - v) / 60) * Math.cos(i * 1.7), v, .55 * f(v));
+      let n = i; for (let v = c.L - leaf; v > leaf * .6; v -= leaf * 1.53 * R(.88, 1.12)) { const s = n++ % 2 ? 1 : -1, l = leaf * R(.88, 1.08), x = Math.sin((c.L - v) * .021) * 3.2 * Math.min(1, (c.L - v) / 60) * Math.cos(i * 1.7); for (let j = 0; j < l * 2.8; j++) { const u = Math.random(), w = Math.sin(u * Math.PI) * l * .2 * (Math.random() < .5 ? 1 : -1); push(x + .88 * s * l * u - .45 * w, v + .45 * l * u + .88 * s * w, .52 * f(v)); } }
+      c.to = o.length / 6;
+    });
+    if (hung.sb) { gl.deleteBuffer(hung.sb); gl.deleteVertexArray(hung.sv); } hung.sb = buf(new Float32Array(o)); hung.sv = vao([[hung.sb, [4, 2]]]);
+  }
+  hang(); addEventListener('resize', hang);
+  const lean = c => c.a + (reduced ? 0 : Math.sin(now * .55 + c.i * 1.9) * .014), spot = (c, x, y) => { const s = Math.sin(lean(c)), q = Math.cos(lean(c)); return [c.x + x * q - y * s, c.top + x * s + y * q]; }, heart = c => spot(c, 0, c.L + 62 * hung.k);
+  const cageAt = (x, y) => fin ? null : cages.find(c => { if (!c.b || c.in < 1) return false; const [cx, cy] = heart(c); return Math.abs(x - cx) < Math.max(20, 38 * hung.k) && Math.abs(y - cy) < 58 * hung.k; }) || null;
+  function settle(c, b) { c.b = b; c.gone = false; b.net = null; b.act = -1; b.ice = b.lit = b.warm = 0; b.leave = 0; b.free = false; }
+  // Letting go of the net over a lit cage: the first goes in there, any others into the nearest empty ones
+  function stash() {
+    const h = net.hold, c0 = armed; if (!c0 || !h || h.mode !== 'net' || !h.list.length) return false; armed = over = null; dwell = 0; const [x0, y0] = heart(c0), dist = c => { const [x, y] = heart(c); return Math.hypot(x - x0, y - y0); }, free = cages.filter(c => !c.b).sort((a, b) => dist(a) - dist(b)); let n = caged().length;
+    h.list.splice(0, free.length).forEach((b, i) => {
+      const c = free[i]; flock.splice(flock.indexOf(b), 1); if (b.kind === 'nova') { const k = here.indexOf(b.sp.key); if (k >= 0) here.splice(k, 1); keepLuck(); } else if (!b.extra) { const next = hatch(null, b.rank === 0); next.wait = R(3, 6); flock.push(next); }
+      settle(c, b); c.in = -i * .12; c.sx = b.px; c.sy = b.py; c.s0 = b.size; sound('scoop', { i: n++ * 2, pan: side(b), wait: i * .12 });
+    });
+    if (h.list.length) { h.mode = 'bunch'; h.t = 7; h.riding = false; } else net.hold = null; keepCages(); return true;
+  }
+  function letOut(c) {
+    const { sp, px, py, phase } = c.b, b = hatch(sp.kind, true, sp); c.b = null; c.v += R(-.5, .5); c.lit = .7; arrive(b); Object.assign(b, { x: px, y: py, px, py, phase, dir: Math.random() < .5 ? R(-.7, .3) : Math.PI + R(-.3, .7), speed: 50, ease: 0, goalT: 0, extra: true }); flock.push(b); if (sp.kind === 'nova') { here.push(sp.key); keepLuck(); } keepCages(); sound('scoop', { i: 3, pan: side(b) });
+  }
+  try { const o = JSON.parse(localStorage.getItem(CAGES) || '[]'); cages.forEach((c, i) => { const sp = ALL.find(s => s.key === o[i]); if (sp) { fetchWing(sp); settle(c, hatch(sp.kind, true, sp)); } }); } catch {}
+  function openCages() { fin = null; for (const c of cages) if (c.b) { const b = c.b; c.b = null; c.v += R(-.6, .6); Object.assign(b, { guest: true, wait: 0, tilt: R(-.5, .5), dir: -1.57 + R(-.6, .6), x: b.px, y: b.py, extra: true }); flock.push(b); } keepCages(); }
+  // All seven species of one type at once: they go together, each type in its own way, and it counts as that type's full set
+  const dusting = (x, y, c, n, v) => { for (let k = 0; k < n; k++) { const a = R(0, 6.2832), q = R(.15, 1) * v; tr.set([x + R(-6, 6), y + R(-6, 6), Math.cos(a) * q, Math.sin(a) * q, ...(k % 3 ? c : [.95, .97, 1]), now + R(0, .2)], ti++ % TN * 8); } tDirty = true; };
+  function blow(c, o = {}) {
+    const b = c.b; if (!b) return; c.b = null; c.gone = false; c.lit = 1.3; c.v += R(-1, 1); Object.assign(b, { extra: true, many: true, act: -1, ice: 0, hit: [0, 0], dir: R(-2.8, -.3), speed: Math.min(VW, VH) * R(.1, .35), size: base() * .95, depth: Math.min(b.depth, 1.05) }, o); dusting(b.px, b.py, KINDS[b.kind].speck, 26, 90);
+    if (b.kind === 'sol' || b.kind === 'twin') dropSeed(b); if (b.kind !== 'sol') pop(b); found(b.sp);
+  }
+  const SHOWS = {
+    dust: at => cages.forEach(c => at(.6, () => blow(c))),
+    crystal: at => cages.forEach((c, i) => at(.5 + i * .11, () => blow(c))),
+    sol: at => { at(.2, () => { fin.sun = true; }); at(3, () => { fin.sun = false; }); cages.forEach((c, i) => at(3.6 + i * .08, () => blow(c))); },
+    bloom: at => { cages.forEach((c, i) => at(.5 + i * .09, () => blow(c))); at(1.4, () => flowers.forEach(q => feed(q, 1.12))); },
+    frost: at => { cages.forEach((c, i) => at(.25 + Math.abs(i - 3) * .3, () => { c.b.ice = 1; c.lit = 1.2; c.cold = true; dusting(c.b.px, c.b.py, [.7, .88, 1], 18, 34); })); cages.forEach((c, i) => at(2.1 + i * .03, () => { c.cold = false; blow(c); })); },
+    ember: at => cages.forEach((c, i) => { const d = cages[i + 1]; at(.5 + i * .22, () => { const [x, y] = heart(c); blow(c); if (d) { const [u, v] = heart(d); for (let k = 0; k < 40; k++) { const q = k / 40; tr.set([x + (u - x) * q, y + (v - y) * q - Math.sin(q * Math.PI) * 26, R(-9, 9), R(-20, 4), ...(k % 3 ? KINDS.ember.speck : [1, .8, .4]), now + q * .2], ti++ % TN * 8); } tDirty = true; } }); }),
+    leaf: at => cages.forEach((c, i) => at(.5 + i * .07, () => { c.v -= 2.4; blow(c, { dir: R(-.25, .1), speed: VW * R(.35, .6) }); })),
+    rain: at => cages.forEach(c => at(.6, () => blow(c, { speed: 0 }))),
+    snow: at => cages.forEach(c => at(R(.4, 1.3), () => blow(c))),
+    mist: at => cages.forEach(c => at(.6, () => blow(c, { speed: 20 }))),
+    twin: at => cages.forEach((c, i) => at(.5 + Math.abs(i - 3) * .13, () => blow(c))),
+    nova: at => cages.forEach((c, i) => at(.5 + i * .17, () => blow(c))),
+  };
+  function finale(kind) {
+    fin = { kind, t: 0, todo: [], sun: false }; SHOWS[kind]((t, go) => fin.todo.push({ t, go })); fin.todo.sort((a, b) => a.t - b.t); const list = caged(); armed = over = null; noteNet(list);
+    for (const c of cages) { c.gone = true; c.hue = KINDS[kind].speck; } keepCages(); sound('level', { vol: .5 }); sound(kind, { vol: .55, wait: kind === 'sol' ? .2 : kind === 'frost' ? 2 : .55 });
+  }
+  function stepCages(dt) {
+    const k = hung.k, h = net.hold; let best = null;
+    if (!fin && net.down && net.down.moved && h && h.mode === 'net' && h.list.length) { const r = netR(), x = (net.x + h.x) / 2, y = (net.y + h.y) / 2; let bd = 1; for (const c of cages) if (!c.b) { const [cx, cy] = heart(c), d = Math.hypot((x - cx) / (44 * k + r * .32), (y - cy) / (60 * k + r * .32)); if (d < bd) { bd = d; best = c; } } }
+    if (best !== over) { over = best; dwell = 0; armed = null; } else if (over && !armed && (dwell += dt) > .5) { armed = over; armed.v += .12; sound('scoop', { i: 5, vol: .7, pan: over.x / VW * 2 - 1 }); }
+    for (const c of cages) {
+      c.v += (-c.a * 7 - c.v * .8) * dt; c.a += c.v * dt * .12; const want = c === armed ? 1 : c === over ? .25 + .35 * dwell / .5 : fin && c.b ? .5 : 0; c.lit += (want - c.lit) * Math.min(1, dt * (want > c.lit ? 9 : 2.2)); c.open += ((c === armed || (c.b && c.in < .8) ? 1 : 0) - c.open) * Math.min(1, dt * 8); c.tint += ((fin ? 1 : 0) - c.tint) * Math.min(1, dt * (fin ? 5 : 1.2));
+      const b = c.b; if (!b) continue; if (wing[b.sp.i] === 2) b.fade = Math.min(1, b.fade + dt * 2.5); b.T += dt; const was = c.in; if (c.in < 1) c.in = Math.min(1, c.in + dt / .75); const e = clamp(c.in), q = e * e * (3 - 2 * e), slow = reduced ? .4 : 1;
+      const [tx, ty] = spot(c, Math.sin(b.T * .7 + b.wob) * 6 * k, c.L + (69 + Math.sin(b.T * 1.1 + b.wob * 2) * 5) * k); if (was < 1 && c.in === 1) c.v += (b.px > c.x ? 1 : -1) * .5; const px = b.px, py = b.py;
+      b.px = b.x = q < 1 ? c.sx + (tx - c.sx) * q : tx; b.py = b.y = q < 1 ? c.sy + (ty - c.sy) * q - Math.sin(q * Math.PI) * 18 * k : ty; b.size = q < 1 ? c.s0 + (44 * k - c.s0) * q : 44 * k; b.reach = 62 * k;
+      const aim = -Math.PI / 2 + Math.sin(b.T * .6 + b.wob) * .24; b.dir += wrap(aim - b.dir) * Math.min(1, dt * 4); b.head = -b.dir - Math.PI / 2; b.phase += dt * (b.ice > 0 ? 0 : q < 1 ? 13 : 3.2 + 4.5 * Math.max(0, Math.sin(b.T * .45 + b.wob)) + (fin ? 9 : 0)) * slow; b.a = .42 + .62 * Math.sin(b.phase); b.rx = .28; b.ry = .15 * Math.sin(b.T * 1.1 + b.wob); b.speed = 0; b.turn = 0;
+      if (b.kind === 'sol') { b.lit += ((fin && fin.sun ? 1 : 0) - b.lit) * Math.min(1, dt * 2.2); b.reach = (62 + 250 * b.lit) * k; }
+    }
+    if (fin) { fin.t += dt; while (fin.todo.length && fin.todo[0].t <= fin.t) fin.todo.shift().go(); if (!fin.todo.length) { fin = null; keepCages(); } }
+    else if (cages.every(c => c.b && c.in === 1 && c.b.fade > .9 && c.b.kind === cages[0].b.kind) && new Set(caged().map(b => b.sp)).size === 7 && !freeing && !open) finale(cages[0].b.kind);
+  }
+  function drawCages(side) {
+    const u = use('cage'); gl.uniform1f(u.uFine, hung.small ? .8 : 1);
+    for (const c of cages) {
+      const t = c.tint, col = [.36, .84, .79].map((v, j) => v + (c.hue[j] - v) * t); gl.uniform3fv(u.uHue, col); gl.uniform4f(u.uB, 0, 0, c.lit * .4, 0); gl.uniform4f(u.uA, c.x, c.top, 1, lean(c));
+      if (side < 0) { gl.bindVertexArray(hung.sv); gl.drawArrays(gl.POINTS, c.from, c.to - c.from); }
+      gl.uniform4f(u.uA, c.x, c.top, hung.k, lean(c)); gl.uniform4f(u.uB, c.L, c.open, c.lit, side); gl.bindVertexArray(hung.vao); gl.drawArrays(gl.POINTS, 0, hung.n);
+    }
+  }
+
   // ---------- Loop ----------
   const use = k => { gl.useProgram(progs[k].p); const u = progs[k].u; gl.uniform2f(u.uView, VW, VH); if (u.uDpr) gl.uniform1f(u.uDpr, dpr); if (u.uTime) gl.uniform1f(u.uTime, now); return u; };
   const lightU = new Float32Array(32), iceU = new Float32Array(18); let last = performance.now(), sum = 0, n = 0, slow = 0;
@@ -811,7 +910,7 @@ async function start() {
       const S = SOWS[f.kind]; if (S && !f.seedling && f.act > S[0]) { f.seedling = true; sown.push(() => S[1](f)); }
     }
     for (const go of sown) go();
-    stepNet(dt);
+    stepNet(dt); stepCages(dt);
     for (let i = chills.length; i--;) if ((chills[i].t += dt) > 11) chills.splice(i, 1);
     for (let i = fx.length; i--;) if (fx[i].act > FX[fx[i].kind][0]) fx.splice(i, 1);
     for (let i = flowers.length; i--;) { const q = flowers[i]; q.g += q.old ? -dt * 1.3 : (q.g > .999 ? 0 : (1 - q.g) * Math.min(1, dt * q.pace)); if (q.g < 0) flowers.splice(i, 1); }
@@ -843,7 +942,7 @@ async function start() {
     for (let k = flock.length; k--;) if (flock[k].done) flock.splice(k, 1);
     if (freeing && !flock.some(b => b.guest)) { freeing = false; [...flock].sort(() => Math.random() - .5).forEach((b, i) => restock(b, .8 + i * (small ? .75 : .42) + R(0, .5))); }      // all gone: the garden fills up again as it did at the start
     if (tagged) { if ((tagT -= dt) <= 0 || tagged.fade < .5) { $('tag').classList.remove('on'); tagged = null; } else follow(); }
-    cvs.style.cursor = net.on ? 'none' : under(mx, my) ? 'pointer' : '';
+    cvs.style.cursor = net.on ? 'none' : under(mx, my) || cageAt(mx, my) ? 'pointer' : '';
   }
   const wetness = f => { const t = clamp((f.act - .9) / 1.2), o = clamp((6 - f.act) / 2.2); return t * t * (3 - 2 * t) * o * o * (3 - 2 * o); };      // how much a shower is freshening the plants under it
   const pack = b => {
@@ -855,7 +954,7 @@ async function start() {
   let drawn = 0, wasWet = false;
   function draw() {
     gl.viewport(0, 0, cvs.width, cvs.height); gl.clearColor(4 / 255, 5 / 255, 7 / 255, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); ADD();
-    const here = flock.filter(b => b.fade > .02), sols = here.filter(b => b.kind === 'sol'), unit = clamp(Math.min(VW, VH) / 800, .72, 1.5), vm = Math.min(VW, VH); let u, i = 0;
+    const here = [...flock, ...caged()].filter(b => b.fade > .02), sols = here.filter(b => b.kind === 'sol'), unit = clamp(Math.min(VW, VH) / 800, .72, 1.5), vm = Math.min(VW, VH); let u, i = 0;
     for (const f of fx) if (f.kind === 'nova') { u = use('stars'); gl.uniform4f(u.uA, f.px, f.py, 0, 0); gl.uniform1f(u.uT, f.act); gl.bindVertexArray(vStars); gl.drawArrays(gl.POINTS, 0, SN); }
     const stars = flowers.filter(f => f.shape === 'star' && f.g > .3).slice(-12); for (const f of stars) { const up = f.h * f.g, x = f.x + f.lean * f.h * f.g * f.g; f.hy = VH + 4 - up; f.hx = x + (Math.sin(now * .7 + x * .006 + 2) * .06 + Math.sin(now * 1.7 + x * .013) * .02) * (1 - icing(f.x)) * up * up / (VH * .5) / (1 + 2.2 * up * up / (VH * VH)); }        // where each star's head is
     // Everything that lights up the plants: Sol, and Ember while it burns
@@ -884,11 +983,13 @@ async function start() {
     for (const b of here) { const g = KINDS[b.kind].glow; if (g && i < MAX - 8) { if (b.kind === 'nova') { const p = (1 + .16 * Math.sin(b.T * 1.5 + b.wob)) * (AURA[b.sp.key][1] > .8 && AURA[b.sp.key][0] < .5 ? .68 : 1); glow(b.px, b.py, b.size * 3, .15 * p * b.fade, AURA[b.sp.key]); glow(b.px, b.py, b.size * 1.6, .27 * p * b.fade, AURA[b.sp.key]); } else glow(b.px, b.py, b.size * 1.7, g[1] * b.fade, g[0]); } }      // Nova: a wide, soft aura in its own main colour with a brighter heart, slowly breathing (green looks brightest to the eye, so those are about two thirds as strong)
     for (const f of fx) if (f.kind === 'seed' && i < MAX - 2) { const k = f.bright, c = f.petal; glow(f.px, f.py, 15 * unit * k, 1.1, c); glow(f.px, f.py, 5 * unit * Math.max(.42, k), 2.2 * Math.min(1, k + .2), [1, .95, .9]); }
     for (const f of stars) if (i < MAX) glow(f.hx, f.hy, vm * .15 * f.g, .2 * f.g * f.g * (.9 + .1 * Math.sin(now * 1.3 + f.x)), [0, .36, .68].map(q => .68 + .36 * Math.cos(6.2832 * (now * .045 + .1 + q))));
-    for (const f of fx) if (i < MAX) { if (f.kind === 'ember') glow(f.px, f.py - 14 * unit, vm * .2, clamp(f.act * 3) * clamp((2.3 - f.act) * .8) * .2, [1, .42, .14]); if (f.kind === 'frost') glow(f.px, f.py, vm * .29 * (1 - Math.exp(-f.act * 5)), clamp(1 - f.act / 1.3) * .24, [.45, .75, 1]); if (f.kind === 'nova') glow(f.px, f.py, vm * (.1 + .5 * (1 - Math.exp(-f.act * 3))), clamp(1 - f.act / 1.4) * .5, [.7, .62, 1]); }
+    for (const f of fx) if (i < MAX) { if (f.kind === 'ember') glow(f.px, f.py - 14 * unit, vm * .2, clamp(f.act * 3) * clamp((2.3 - f.act) * .8) * .2, [1, .42, .14]); if (f.kind === 'frost') glow(f.px, f.py, vm * .29 * (1 - Math.exp(-f.act * 5)), clamp(1 - f.act / 1.3) * .24, [.45, .75, 1]); if (f.kind === 'nova') glow(f.px, f.py, vm * (.1 + .5 * (1 - Math.exp(-f.act * 3))), clamp(1 - f.act / 1.4) * (f.many ? .15 : .5), [.7, .62, 1]); }
     if (net.hold && net.hold.mode === 'bunch' && !net.queue.length && i < MAX) glow(net.hold.x, net.hold.y, netR() * 2.1, .13 * clamp(net.hold.t) * (.85 + .15 * Math.sin(now * 4)), [.5, .85, .85]);
+    for (const c of cages) if (i < MAX) { const [x, y] = heart(c); glow(x, y, 74 * hung.k, .06 + .16 * c.lit, [.36, .84, .79].map((v, j) => v + (c.hue[j] - v) * c.tint)); }
     use('halo'); gl.bindBuffer(gl.ARRAY_BUFFER, haloB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, halo, 0, i * 8); gl.bindVertexArray(vHalo); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, i);
     if (tDirty) { gl.bindBuffer(gl.ARRAY_BUFFER, trB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, tr); tDirty = false; }
     use('trail'); gl.bindVertexArray(vTrail); gl.drawArrays(gl.POINTS, 0, TN);
+    drawCages(-1);
     // Wings: every whole butterfly, and those on their way out, in a single call
     OVER(); i = 0;
     for (const f of fx) { const go = FX[f.kind][1]; if (!go || f.act > go || i >= MAX) continue; const p = pack(f), k = f.act / go; if (f.kind === 'ember') p[3][0] = Math.max(.001, k); else if (f.kind === 'mist') p[3][0] = -Math.max(.001, k); else if (!f.side) p[1][3] *= 1 - k; inst.set(p.flat(), i++ * 20); }
@@ -902,6 +1003,7 @@ async function start() {
     for (const f of fx) if (f.kind === 'rain') { const p = pack(f); gl.uniform4fv(u.uA, p[0]); gl.uniform4fv(u.uB, p[1]); gl.uniform1f(u.uT, f.act); gl.drawArrays(gl.POINTS, 0, level > 1 ? 100 : 170); }
     u = use('dust');
     for (const f of fx) if (f.kind === 'dust') { const p = pack(f); gl.uniform4fv(u.uA, p[0]); gl.uniform4fv(u.uB, p[1]); gl.uniform1f(u.uLayer, f.sp.i); gl.uniform3f(u.uHit, f.hit[0], f.hit[1], 0); gl.uniform1f(u.uT, f.act); gl.drawArrays(gl.POINTS, 0, level > 1 ? DN >> 1 : DN); }
+    ADD(); drawCages(1);
     if (net.a > 0) { ADD(); u = use('net'); gl.uniform4f(u.uA, net.x, net.y, netR(), net.a); gl.uniform4f(u.uB, net.sx, net.sy, net.lit, 0); gl.bindVertexArray(vNet); gl.drawArrays(gl.POINTS, 0, nt.length / 4); }
   }
   /*TEST*/
