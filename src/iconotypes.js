@@ -22,7 +22,7 @@ const KINDS = {
   nova:    { name: 'Nova',    speck: [.8, .72, 1],    n: 0, glow: [[.62, .5, 1], .2] },      // rare: visits once at least one of every other type is caught
 };
 const BY = {}, ALL = []; for (const kind in KINDS) BY[kind] = ATLAS[kind].map(([key, name, latin, fact, by, licence, file, tinted]) => { const o = { key, kind, name: LOG[key][0], latin, log: LOG[key].slice(1), by, licence, file, tinted, i: ALL.length }; ALL.push(o); return o; });
-const TOTAL = ALL.length, WING = k => `wings/${k}.webp?v=2`;
+const TOTAL = ALL.length, WING = k => `wings/${k}.webp?v=3`, PLATE = k => `plates/${k}.webp?v=1`;
 const cvs = document.getElementById('garden'), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const gl = cvs.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
 if (!gl) document.body.classList.add('nogl');
@@ -590,7 +590,7 @@ async function start() {
     if (built2) return; built2 = true;
     for (const k of names) {
       const s = el('section'), h = el('h3'), title = el('span'), n = el('span', 'num'), g = el('div', 'grid'); s.style.setProperty('--c', rgb(k)); h.append(title, n); s.append(h, g); heads[k] = [title, n]; $('plates').append(s);
-      for (const sp of BY[k]) { const c = el('figure'), im = el('img'), cap = el('figcaption'), parts = [el('b'), el('i')]; im.loading = 'lazy'; im.decoding = 'async'; im.width = im.height = 256; im.alt = ''; im.src = WING(sp.key); cap.append(...parts); c.append(im, cap); g.append(c); cells[sp.key] = [c, im, parts]; c.addEventListener('click', () => { if (caught[sp.key]) { sound('tap'); page(sp); } }); c.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && caught[sp.key]) { e.preventDefault(); sound('tap'); page(sp); } }); }
+      for (const sp of BY[k]) { const c = el('figure'), im = el('img'), cap = el('figcaption'), parts = [el('b'), el('i')]; im.loading = 'lazy'; im.decoding = 'async'; im.width = im.height = 256; im.alt = ''; im.src = WING(sp.key); cap.append(...parts); c.append(im, cap); g.append(c); cells[sp.key] = [c, im, parts]; c.addEventListener('click', () => { if (caught[sp.key]) { sound('tap'); turnTo(sp); } }); c.addEventListener('pointerenter', () => { if (caught[sp.key]) fetchPage(sp); }); c.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && caught[sp.key]) { e.preventDefault(); sound('tap'); turnTo(sp); } }); }
     }
     for (const sp of ALL) { const li = el('li'), a = el('a', '', sp.name); a.href = 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(sp.file.replace(/ /g, '_')); a.target = '_blank'; a.rel = 'noopener'; li.append(a, `: ${sp.by}, ${sp.licence}${sp.tinted ? ', recoloured' : ''}`); $('credits').append(li); }
   }
@@ -603,16 +603,19 @@ async function start() {
   tally();
   const hush = () => { clearTimeout(toastT); for (const id of ['you', 'found']) $(id).classList.remove('on'); };
   // The logbook: click one in the gallery to read its page
-  let reading = null;
+  let reading = null, asked = 0; const tall = matchMedia('(max-width: 860px)'), sheet = sp => `paper/${sp.i % 5}${tall.matches ? 't' : 'w'}.webp?v=1`, ready = {};      // five papers, so neighbours in the gallery never share one
+  const fetchPic = u => ready[u] ||= (() => { const im = new Image(); im.src = u; return im.decode().then(() => im).catch(() => { delete ready[u]; }); })(), fetchPage = sp => Promise.all([fetchPic(PLATE(sp.key)), fetchPic(sheet(sp)), document.fonts.load('20px Newsreader'), document.fonts.load('italic 20px Newsreader')]);
+  const paper = () => { if (reading) $('card').style.backgroundImage = `url(${sheet(reading)})`; }; tall.addEventListener('change', paper);
+  async function turnTo(sp) { const n = ++asked; await Promise.race([fetchPage(sp), new Promise(r => setTimeout(r, 1500))]); if (n === asked && open && !reading) page(sp); }
   function page(sp) {
     if (!sp && !reading) return; const was = reading; reading = sp; $('log').classList.toggle('on', !!sp); $('log').inert = !sp; for (const id of ['plates', 'top', 'credit']) $(id).inert = !!sp;
     if (!sp) { cells[was.key][0].focus({ preventScroll: true }); return; }
-    const n = caught[sp.key]; $('card').style.setProperty('--c', rgb(sp.kind)); $('shot').src = WING(sp.key); $('shot').alt = sp.name; $('sort').textContent = KINDS[sp.kind].name; $('name').textContent = sp.name; $('latin').textContent = sp.latin; $('recolour').hidden = !sp.tinted;
-    $('times').textContent = n === 1 ? 'Caught once' : `Caught ${n.toLocaleString()} times`; ['wingspan', 'about', 'species', 'habitat', 'fact'].forEach((id, i) => { $(id).textContent = sp.log[i]; }); $('card').scrollTop = 0; $('done').focus({ preventScroll: true });
+    const n = caught[sp.key]; paper(); $('plate').style.setProperty('--r', sp.log[5]); $('shot').src = PLATE(sp.key); $('shot').alt = sp.name; $('name').textContent = sp.name; $('latin').textContent = sp.latin; $('recolour').hidden = sp.key !== 'hyalinus' && sp.key !== 'parhassus';
+    $('times').textContent = `${KINDS[sp.kind].name} type, caught ${n === 1 ? 'once' : n.toLocaleString() + ' times'}`; ['wingspan', 'about', 'species', 'habitat', 'fact'].forEach((id, i) => { (id === 'wingspan' ? $(id).firstElementChild : $(id)).textContent = sp.log[i]; }); $('log').scrollTop = 0; $('done').focus({ preventScroll: true });
   }
   let open = false, since = 0; const resting = () => open && performance.now() - since > 500;      // the garden waits while the gallery covers it
   function atlas(on) {
-    if (on === open) return; open = on; since = performance.now(); if (on) { hush(); buildAtlas(); tally(); toggleNet(false); $('atlas').scrollTop = 0; } asking(false); page(null);
+    if (on === open) return; open = on; since = performance.now(); if (on) { hush(); buildAtlas(); tally(); toggleNet(false); $('atlas').scrollTop = 0; } asking(false); asked++; page(null);
     $('atlas').classList.toggle('on', on); $('atlas').inert = !on; for (const e of document.body.children) if (e.id !== 'atlas') e.inert = on; $('count').setAttribute('aria-expanded', on); (on ? $('shut') : $('count')).focus({ preventScroll: true }); if (!on) $('count').blur();
   }
   const asking = on => { $('release').classList.toggle('on', on); $('release').inert = !on; $('free').setAttribute('aria-expanded', on); };
