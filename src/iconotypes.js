@@ -3,7 +3,7 @@ import SHARDS from './iconotypes-shards.json';
 import MEAN from './mean.json';
 import ATLAS from './species.json';
 import LOG from './log.json';
-import { sound, inBunch, gardenSounds, backgroundMusic, volume, soundLink } from './iconotypes-sound.js';
+import { sound, gardenSounds, backgroundMusic, volume, soundLink } from './iconotypes-sound.js';
 
 // Twelve types, seven butterflies in each. The type decides what a butterfly does; the species decides how it looks.
 // speck = trail, edge light and name colour, n = how many of the type fly at once on a computer, glow = [colour, strength]
@@ -459,13 +459,13 @@ async function start() {
     if (near(e.clientX, e.clientY)) popBunch(); else { const b = under(e.clientX, e.clientY); if (b) touch(b); }
   }
   function popBunch() {                                             // one after another from the middle, bursting outwards so that what they grow is spread along the ground
-    const h = net.hold; if (!h || h.mode !== 'bunch' || net.queue.length) return; h.t = 99;
-    [...h.list].sort((a, b) => Math.hypot(a.px - h.x, a.py - h.y) - Math.hypot(b.px - h.x, b.py - h.y)).forEach((b, i) => net.queue.push({ b, t: i * .075, a: i * 2.4 + R(-.3, .3) }));
+    const h = net.hold; if (!h || h.mode !== 'bunch' || net.queue.length) return; h.t = 99; const alone = h.list.length === 1; if (!alone) sound('bunch', { pan: h.x / VW * 2 - 1 });
+    [...h.list].sort((a, b) => Math.hypot(a.px - h.x, a.py - h.y) - Math.hypot(b.px - h.x, b.py - h.y)).forEach((b, i) => net.queue.push({ b, t: i * .075, a: i * 2.4 + R(-.3, .3), alone }));
   }
-  function burst({ b, a }) {
+  function burst({ b, a, alone }) {
     b.net = null; b.tuck = 0; b.size = base() * b.depth; b.hit = [0, 0]; b.dir = a; b.speed = Math.min(VW, VH) * R(.45, 1.1); const x = clamp(b.px + Math.cos(a) * b.speed / 3.5, 30, VW - 30);
     if (b.kind === 'sol' || b.kind === 'twin') dropSeed(b, { spot: room(x) });
-    inBunch(b.kind, { pan: side(b), wait: patter(b) }); const sp = b.sp; if (b.kind === 'sol') b.act = 0; else pop(b); found(sp);
+    if (alone) sound(b.kind, { pan: side(b), wait: patter(b) }); const sp = b.sp; if (b.kind === 'sol') b.act = 0; else pop(b); found(sp);
   }
   addEventListener('pointermove', e => { if (!net.on || (net.down && e.pointerId !== net.down.id)) return; net.tx = e.clientX; net.ty = e.clientY - lift(e); const d = net.down; if (d && !d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 7) { d.moved = true; if (net.hold && !near(d.x, d.y)) letGo(); if (net.hold) net.hold.mode = 'net'; else net.hold = { x: net.x, y: net.y, list: [], mode: 'net', t: 0 }; } });
   addEventListener('pointerup', e => netUp(e)); addEventListener('pointercancel', e => netUp(e, true));

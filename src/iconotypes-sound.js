@@ -1,7 +1,7 @@
 // Sound for the whole site. Every sound was made for this site: soft piano (Versilian's CC0 Steinway recordings) and glassy keys, all in one scale so that overlaps make harmony.
 // Two files, fetched only once someone starts using the page: a small one for buttons and the homepage, and the garden's own.
-const FILES = { core: '/projects/sounds.mp3?v=bf9d88f7', garden: '/projects/garden/sounds.mp3?v=dba10569', ui: '/projects/iconotypes/sounds.mp3?v=35d95c1c', nova: '/projects/iconotypes/nova.mp3?v=f00435f2' };
-const CUTS = { core: {dust:[0.12,3.164],tap:[3.4037,1.549],open:[5.0729,1.661],close:[6.8536,1.668],link:[8.642,1.636],back:[10.3976,1.708],soundOn:[12.2251,2.24],absorb:[14.5847,3.42],charge:[18.1243,4.758],away:[23.0025,3.924]}, garden: {crystal:[0.12,4.988],sol:[5.2282,5.268],bloom:[10.6162,3.537],frost:[14.2733,4.384],ember:[18.7778,5.256],leaf:[24.1539,4.178],rain:[28.4523,4.698],snow:[33.2702,5.134],mist:[38.5243,5.69],twin:[44.3343,4.815],nova:[49.2695,9.844],a_crystal:[59.2338,2.516],a_sol:[61.87,2.6],a_frost:[64.59,2.383],a_ember:[67.0926,2.576],a_snow:[69.7887,2.598],a_twin:[72.5063,2.305],twin1:[74.9311,3.169],twin2:[78.2205,3.148],clear:[81.4888,3.841],label:[85.4501,1.3],cancel:[86.8701,1.3],unlock:[88.2901,3.525],netOn:[91.9352,2.479],netOff:[94.5346,2.406],drop:[97.0603,2.685],scoopB:[99.8649,2.191],scoopL:[102.1763,2.099],scoop0:[104.3955,2.169],scoop1:[106.6843,2.2],scoop2:[109.0043,2.0],scoopT:[111.1243,1.951],scoopU:[113.1948,1.646]}, nova: { nova: [0, 5.95] }, ui: {tap0:[0.12,0.508],tap1:[0.7484,0.5],tap2:[1.3684,0.513],tap3:[2.0014,0.503],open0:[2.6246,0.796],open1:[3.5403,0.772],open2:[4.4322,0.714],open3:[5.2664,0.836],close0:[6.2229,0.502],close1:[6.8451,0.511],close2:[7.4761,0.511],close3:[8.107,0.521],clear0:[8.7483,0.996],clear1:[9.864,1.034],clear2:[11.0176,1.017],clear3:[12.1544,1.049],unlock:[13.3236,1.362],dust:[14.8057,0.34],crystal:[15.2661,0.45],sol:[15.8364,0.685],bloom:[16.6419,0.218],frost:[16.9795,0.455],ember:[17.5544,0.585],leaf:[18.2595,0.436],snow:[18.8159,0.449],mist:[19.3845,0.928],twin:[20.4325,0.763],puff:[21.3159,0.4],rain:[21.8359,1.45]} };      // name: [starts at, lasts]
+const FILES = { core: '/projects/sounds.mp3?v=bf9d88f7', garden: '/projects/garden/sounds.mp3?v=dba10569', ui: '/projects/iconotypes/sounds.mp3?v=459e340f', nova: '/projects/iconotypes/nova.mp3?v=f00435f2' };
+const CUTS = { core: {dust:[0.12,3.164],tap:[3.4037,1.549],open:[5.0729,1.661],close:[6.8536,1.668],link:[8.642,1.636],back:[10.3976,1.708],soundOn:[12.2251,2.24],absorb:[14.5847,3.42],charge:[18.1243,4.758],away:[23.0025,3.924]}, garden: {crystal:[0.12,4.988],sol:[5.2282,5.268],bloom:[10.6162,3.537],frost:[14.2733,4.384],ember:[18.7778,5.256],leaf:[24.1539,4.178],rain:[28.4523,4.698],snow:[33.2702,5.134],mist:[38.5243,5.69],twin:[44.3343,4.815],nova:[49.2695,9.844],a_crystal:[59.2338,2.516],a_sol:[61.87,2.6],a_frost:[64.59,2.383],a_ember:[67.0926,2.576],a_snow:[69.7887,2.598],a_twin:[72.5063,2.305],twin1:[74.9311,3.169],twin2:[78.2205,3.148],clear:[81.4888,3.841],label:[85.4501,1.3],cancel:[86.8701,1.3],unlock:[88.2901,3.525],netOn:[91.9352,2.479],netOff:[94.5346,2.406],drop:[97.0603,2.685],scoopB:[99.8649,2.191],scoopL:[102.1763,2.099],scoop0:[104.3955,2.169],scoop1:[106.6843,2.2],scoop2:[109.0043,2.0],scoopT:[111.1243,1.951],scoopU:[113.1948,1.646]}, nova: { nova: [0, 5.95] }, ui: {tap0:[0.12,0.508],tap1:[0.7484,0.5],tap2:[1.3684,0.513],tap3:[2.0014,0.503],open0:[2.6246,0.796],open1:[3.5403,0.772],open2:[4.4322,0.714],open3:[5.2664,0.836],close0:[6.2229,0.502],close1:[6.8451,0.511],close2:[7.4761,0.511],close3:[8.107,0.521],clear0:[8.7483,0.996],clear1:[9.864,1.034],clear2:[11.0176,1.017],clear3:[12.1544,1.049],unlock:[13.3236,1.362],crystal:[14.8057,0.45],sol:[15.376,0.685],bloom:[16.1815,0.218],frost:[16.5191,0.455],ember:[17.094,0.585],leaf:[17.7991,0.436],snow:[18.3555,0.449],mist:[18.9241,0.928],puff:[19.972,0.45],rain:[20.542,1.45],dust:[22.112,0.444],twin:[22.6762,0.396],bunch:[23.1927,1.624]} };      // name: [starts at, lasts]
 // Real recordings for the buttons, a few takes of each so that none repeats exactly
 const TAKES = { tap: 4, open: 4, close: 4, clear: 4, unlock: 0 }, SAME = { cancel: 'tap', netOn: 'tap', netOff: 'tap', link: 'tap', soundOn: 'tap' }, turn = {}, FLIES = ['dust', 'crystal', 'sol', 'bloom', 'frost', 'ember', 'leaf', 'rain', 'snow', 'mist', 'twin'];
 const SCALE = [57, 59, 62, 64, 66, 69, 71, 74, 76, 78, 81, 83, 86, 88, 90, 93, 95, 98, 100, 102, 105, 107, 110], NOTES = [['scoopB', 57], ['scoopL', 64], ['scoop0', 71], ['scoop1', 79], ['scoop2', 87], ['scoopT', 95], ['scoopU', 104]];      // the net's climb: 23 notes, as many as there are butterflies
@@ -18,11 +18,11 @@ function wake() {
   if (ctx.state !== 'running') ctx.resume().catch(() => {});
   tick();
 }
-// Background music: one song at random, two minutes of quiet, then another, for as long as the page is open. The songs are the files named in music/tracks.json
+// Background music: one song at random, two minutes of quiet, then another, for as long as the page is open. The songs are the files named in music/tracks.json, each with a volume that evens them out (1 = as recorded)
 const MUSIC = '/projects/iconotypes/music/', GAP = 120, SOFT = .4;      // seconds between songs, and how loud next to the other sounds
-let songs = [], tune = null, bed = null, song = '', before = '', nextAt = 0, timer = 0, music = true, found = () => {};
+let songs = [], tune = null, bed = null, song = null, before = '', nextAt = 0, timer = 0, music = true, found = () => {};
 try { music = localStorage.getItem('music') !== 'off'; } catch {}
-export const backgroundMusic = () => fetch(MUSIC + 'tracks.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : []).then(list => { songs = list; if (songs.length) { found(); tick(); } }).catch(() => {});
+export const backgroundMusic = () => fetch(MUSIC + 'tracks.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : []).then(list => { songs = list.map(s => typeof s === 'string' ? { song: s, volume: 1 } : s); if (songs.length) { found(); tick(); } }).catch(() => {});
 function tick() {                                                  // called whenever something changes: plays, pauses or waits as needed
   clearTimeout(timer); if (!ctx || !songs.length) return;
   if (off || !music || document.hidden) { if (tune) tune.pause(); return; }
@@ -30,12 +30,12 @@ function tick() {                                                  // called whe
   const wait = nextAt - Date.now(); if (wait > 0) { timer = setTimeout(tick, wait); return; }
   if (!tune) {
     tune = new Audio(); bed = ctx.createGain(); ctx.createMediaElementSource(tune).connect(bed); bed.connect(master);
-    tune.addEventListener('ended', () => { song = ''; nextAt = Date.now() + GAP * 1000; tick(); });
-    tune.addEventListener('error', () => { songs = songs.filter(s => s !== song); song = ''; tick(); });      // missing file: try another
+    tune.addEventListener('ended', () => { song = null; nextAt = Date.now() + GAP * 1000; tick(); });
+    tune.addEventListener('error', () => { songs = songs.filter(s => s !== song); song = null; tick(); });      // missing file: try another
   }
-  const pick = songs.length > 1 ? songs.filter(s => s !== before) : songs; song = before = pick[Math.random() * pick.length | 0];      // never the same one twice in a row
-  const t = ctx.currentTime; bed.gain.cancelScheduledValues(t); bed.gain.setValueAtTime(0, t); bed.gain.linearRampToValueAtTime(SOFT, t + 4);
-  tune.src = MUSIC + encodeURIComponent(song); tune.play().catch(() => {});
+  const pick = songs.length > 1 ? songs.filter(s => s.song !== before) : songs; song = pick[Math.random() * pick.length | 0]; before = song.song;      // never the same one twice in a row
+  const t = ctx.currentTime; bed.gain.cancelScheduledValues(t); bed.gain.setValueAtTime(0, t); bed.gain.linearRampToValueAtTime(SOFT * (song.volume ?? 1), t + 4);
+  tune.src = MUSIC + encodeURIComponent(song.song); tune.play().catch(() => {});
 }
 function start(bank, name, { pan = 0, vol = 1, rate = 1, wait = 0 } = {}) {
   const [from, len] = CUTS[bank][name], s = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime + .003 + wait; s.buffer = ready[bank]; s.playbackRate.value = rate;
@@ -53,8 +53,6 @@ export function sound(name, o = {}) {                                // plays at
   if (ready[bank] && ctx.state === 'running') { start(bank, name, o); return; } const asked = performance.now();
   load(bank).then(async b => { if (!b) return; if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => {}), new Promise(k => setTimeout(k, 450))]); if (!off && ctx.state === 'running' && performance.now() - asked < 500) start(bank, name, o); });
 }
-// Popping a whole bunch: quieter, so a dozen at once stays clear
-export const inBunch = (name, o) => sound(name, { ...o, vol: name === 'nova' ? .9 : .5 });
 if (has) {
   const first = () => { removeEventListener('pointermove', first); removeEventListener('pointerdown', first, true); if (!off) wanted.forEach(load); };
   addEventListener('pointermove', first, { passive: true }); addEventListener('pointerdown', first, { passive: true, capture: true });

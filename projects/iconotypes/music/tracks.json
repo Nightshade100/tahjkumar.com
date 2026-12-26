@@ -1,1 +1,16 @@
-[]
+[
+  {"song": "aria math.mp3", "volume": 0.65},
+  {"song": "dry hands.mp3", "volume": 0.91},
+  {"song": "Haggstrom.mp3", "volume": 1.12},
+  {"song": "Living Mice.mp3", "volume": 1.07},
+  {"song": "mellohi.mp3", "volume": 0.58},
+  {"song": "mice on venus.mp3", "volume": 0.81},
+  {"song": "Minecraft.mp3", "volume": 1.15},
+  {"song": "moog city 2.mp3", "volume": 1.05},
+  {"song": "Moog City.mp3", "volume": 0.88},
+  {"song": "Oxygène.mp3", "volume": 4.12},
+  {"song": "Subwoofer Lullaby.mp3", "volume": 1.04},
+  {"song": "sweden.mp3", "volume": 0.85},
+  {"song": "wet hands.mp3", "volume": 1.14},
+  {"song": "Équinoxe.mp3", "volume": 0.92}
+]
