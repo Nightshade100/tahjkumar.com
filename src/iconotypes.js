@@ -445,8 +445,8 @@ async function start() {
   }
 
   // ---------- The net: drag to scoop butterflies up, let go to set them down in a bunch, click the bunch to pop them all ----------
-  const net = { on: false, a: 0, x: 0, y: 0, tx: 0, ty: 0, vx: 0, sx: 0, sy: 0, wx: 0, wy: 0, down: null, hold: null, queue: [], lit: 0 };
-  const netR = () => clamp(Math.min(VW, VH) * .105, 54, 98), lift = e => e.pointerType === 'mouse' ? 0 : netR() * .8;          // on a touch screen it floats above the finger
+  const net = { on: false, a: 0, x: 0, y: 0, tx: 0, ty: 0, vx: 0, sx: 0, sy: 0, wx: 0, wy: 0, down: null, hold: null, queue: [], lit: 0, scale: .72, full: false };
+  const netR = () => clamp(Math.min(VW, VH) * .105, 54, 98) * net.scale, lift = e => e.pointerType === 'mouse' ? 0 : netR() * .8;          // on a touch screen it floats above the finger
   const near = (x, y) => net.hold && Math.hypot(x - net.hold.x, y - net.hold.y) < netR() * 1.35;
   function release(b) { b.net = null; b.ease = 0; b.goalT = 0; b.near = false; }                                               // flies on the way it was already heading, smoothly up to its usual speed
   function letGo() { if (!net.hold) return; net.hold.list.forEach(release); net.hold = null; net.queue.length = 0; }
@@ -472,7 +472,7 @@ async function start() {
   addEventListener('pointermove', e => { if (!net.on || (net.down && e.pointerId !== net.down.id)) return; net.tx = e.clientX; net.ty = e.clientY - lift(e); const d = net.down; if (d && !d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 7) { d.moved = true; if (net.hold && !near(d.x, d.y)) letGo(); if (net.hold) net.hold.mode = 'net'; else net.hold = { x: net.x, y: net.y, list: [], mode: 'net', t: 0 }; } });
   addEventListener('pointerup', e => netUp(e)); addEventListener('pointercancel', e => netUp(e, true));
   function stepNet(dt) {
-    net.a += ((net.on ? 1 : 0) - net.a) * Math.min(1, dt * 7); if (net.a < .004 && !net.on && !net.hold) { net.a = 0; return; }
+    net.scale += ((net.full ? 1 : .72) - net.scale) * Math.min(1, dt * 2.5); net.a += ((net.on ? 1 : 0) - net.a) * Math.min(1, dt * 7); if (net.a < .004 && !net.on && !net.hold) { net.a = 0; return; }
     const r = netR(), ox = net.x, oy = net.y, k = Math.min(1, dt * 20); net.x += (net.tx - net.x) * k; net.y += (net.ty - net.y) * k;
     if (dt > 0) { const wantX = clamp(-(net.x - ox) / dt / r * .085, -.95, .95), wantY = clamp(-(net.y - oy) / dt / r * .085, -.95, .6); net.wx += ((wantX - net.sx) * 90 - net.wx * 9) * dt; net.wy += ((wantY - net.sy) * 90 - net.wy * 9) * dt; net.sx += net.wx * dt; net.sy += net.wy * dt; }
     const swept = (x, y) => { const ax = net.x - ox, ay = net.y - oy, t = clamp(((x - ox) * ax + (y - oy) * ay) / (ax * ax + ay * ay || 1)); return Math.hypot(x - ox - ax * t, y - oy - ay * t); };      // the whole path since the last frame, so a quick swipe misses nobody
@@ -480,7 +480,7 @@ async function start() {
     if (h && h.mode === 'net') {
       const hx = h.x, hy = h.y; h.x = net.x + r * (.36 + net.sx * .34); h.y = net.y + r * (.52 + net.sy * .34);
       if (!h.riding) { h.riding = true; for (const b of h.list) { b.ox += hx - h.x; b.oy += hy - h.y; } }            // picked up again: no jump
-      if (dragging) for (const b of flock) if (!b.net && !b.guest && b.fade > .5 && swept(b.px - r * .15, b.py - r * .2) < r * 1.08 + b.size * .12) { b.net = h; b.slot = h.n = (h.n || 0) + 1; b.ox = b.x - h.x; b.oy = b.y - h.y; b.leave = 0; b.rush = false; h.list.push(b); sound('scoop', { i: h.n - 1, pan: side(b) }); }
+      if (dragging) for (const b of flock) if ((net.full || !h.list.length) && !b.net && !b.guest && b.fade > .5 && swept(b.px - r * .15, b.py - r * .2) < r * 1.08 + b.size * .12) { b.net = h; b.slot = h.n = (h.n || 0) + 1; b.ox = b.x - h.x; b.oy = b.y - h.y; b.leave = 0; b.rush = false; h.list.push(b); sound('scoop', { i: h.n - 1, pan: side(b) }); }
     } else if (h && !net.queue.length && (h.t -= dt) <= 0) letGo();             // left alone: they all fly off
     if (net.queue.length) { for (const q of net.queue) q.t -= dt; while (net.queue.length && net.queue[0].t <= 0) burst(net.queue.shift()); if (!net.queue.length) net.hold = null; }
   }
@@ -585,8 +585,8 @@ async function start() {
   const keepLuck = () => { try { localStorage.setItem(LUCK, JSON.stringify({ here })); } catch {} };
   function bring(wait, sp) { const n = hatch('nova', true, sp); if (sp) fetchWing(sp); else { here.push(n.sp.key); keepLuck(); } n.wait = wait; flock.push(n); }
   function roll(sp) { if (sp.kind === 'nova') { const i = here.indexOf(sp.key); if (i >= 0) here.splice(i, 1); keepLuck(); } else if (Math.random() < ODDS) bring(R(1.5, 4)); }
-  function rare(soon) { if (have() === TOTAL && !$('net').classList.contains('on')) { $('net').classList.add('on'); if (soon) setTimeout(() => sound('unlock'), 900); } }      // the net is the reward for all of them
-  rare(); for (const k of here) bring(R(3, 7), BY.nova.find(s => s.key === k));
+  const rare = () => { net.full = have() === TOTAL; };              // the bigger net is the reward for all of them
+  rare(); if (net.full) net.scale = 1; for (const k of here) bring(R(3, 7), BY.nova.find(s => s.key === k));
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(caught)); } catch {} };
 
   // ---------- The gallery: every species on its own plate, dark until it is caught ----------
@@ -628,7 +628,7 @@ async function start() {
   // Set them free: the garden empties, every butterfly that was caught rises from the flowers one after another and flutters away, then the usual ones come back
   function setFree() {
     const go = ALL.filter(s => caught[s.key]).map(s => [Math.random(), s]).sort((a, b) => a[0] - b[0]).map(v => v[1]), gap = Math.min(.16, 2 / go.length); let from = Math.random();
-    top('gallery', have()); top('same', most()); top('free', 1); caught = {}; save(); here = []; recent.length = 0; keepLuck(); check(true); $('net').classList.remove('on'); toggleNet(false); fx.length = 0; freeing = true;
+    top('gallery', have()); top('same', most()); top('free', 1); caught = {}; save(); here = []; recent.length = 0; keepLuck(); check(true); rare(); toggleNet(false); fx.length = 0; freeing = true;
     for (let i = flock.length; i--;) { const b = flock[i]; if (b.kind === 'nova' || b.guest) flock.splice(i, 1); else { b.fade = 0; b.wait = 1; b.leave = b.lit = b.warm = b.ice = 0; b.act = -1; b.rush = b.free = false; } }
     go.forEach((s, i) => { const b = hatch(s.kind, true); b.sp = s; fetchWing(s); b.guest = true; from = (from + .382 + R(-.08, .08)) % 1; b.from = .08 + .84 * from; b.tilt = (b.from - .5) * .3 + R(-.3, .3); b.wait = .4 + i * gap; flock.push(b); });
     hush(); tally(); atlas(false); sound('clear');
@@ -647,7 +647,7 @@ async function start() {
   addEventListener('pointerdown', e => { if (!e.target.closest('#sure, #clear')) sure(false); if (!e.target.closest('#release, #free')) asking(false); });
   function found(sp) {                                              // first time only: "You found Paper kite" at the top, the tally at the bottom
     caught[sp.key] = (caught[sp.key] || 0) + 1; save(); feats.n[sp.kind]++; if (sp.kind !== 'nova') { recent.push(sp.kind); if (recent.length > 6) recent.shift(); } roll(sp); check(); if (caught[sp.key] > 1) return;
-    rare(true); tally(); const pops = [$('you'), $('found')];
+    rare(); tally(); const pops = [$('you'), $('found')];
     $('kind').textContent = sp.name; $('kind').style.color = rgb(sp.kind); $('found').textContent = `${have()}/${TOTAL} butterflies found`;
     pops.forEach(p => p.classList.add('on')); clearTimeout(toastT); toastT = setTimeout(() => pops.forEach(p => p.classList.remove('on')), 4200);
   }
@@ -659,7 +659,7 @@ async function start() {
   const total = () => names.reduce((a, k) => a + feats.n[k], 0), most = () => Math.max(0, ...Object.values(caught)), top = (id, v) => { feats.top[id] = Math.max(feats.top[id] || 0, v); }, at = id => () => feats.top[id] || 0;
   const STEPS = { total: [100, 500, 1000, 5000], nova: [1, 5, 10], type: [10, 50, 100] };
   const MORE = [
-    ['gallery', 'Collector', 'Catch all 84 species', 84, () => Math.max(have(), at('gallery')())],
+    ['gallery', 'Collector', 'Catch all 84 species for a bigger net', 84, () => Math.max(have(), at('gallery')())],
     ['rainbow', 'One of each', 'Pop all 11 types in one net, Nova not needed', 11, at('rainbow')],
     ['haul', 'Full net', 'Pop 20 butterflies in one net', 20, at('haul')],
     ['novas', 'Double Nova', 'Pop two Novas in one net', 2, at('novas')],
@@ -670,17 +670,24 @@ async function start() {
     ['same', 'Old friend', 'Catch the same species 25 times', 25, () => Math.max(most(), at('same')())],
     ['free', 'Open window', 'Free the butterflies', 1, at('free')],
   ];
+  // What each is called: 10, 50, 100 caught, then the full set
+  const CALLED = {
+    dust: ['Dusted', 'Dust bunny', 'Gone to dust', 'Clean sweep'], crystal: ['Crystal clear', 'Rock solid', 'Glass house', 'Crown jewels'], sol: ['Sunny spell', 'Broad daylight', 'Sunstroke', 'Solar system'], bloom: ['In bud', 'Full bloom', 'Flower power', 'Bouquet'],
+    frost: ['Nippy', 'Cold hands', 'Frostbite', 'Deep freeze'], ember: ['Warm glow', 'Playing with fire', 'Burnout', 'Bonfire'], leaf: ['New leaf', 'Leaf it out', 'Raking it in', 'Whole tree'], rain: ['Drizzle', 'Wet socks', 'Flood warning', 'Cats and dogs'],
+    snow: ['First flakes', 'Snowed in', 'Snow blind', 'Avalanche'], mist: ['Bit foggy', 'Lost in it', 'Mist opportunity', 'Whiteout'], twin: ['Seeing double', 'Spitting image', 'Double trouble', 'Family reunion'], nova: ['Wish granted', 'Stargazer', 'Astronomer'], total: ['Beginner', 'Net gain', 'Four figures', 'Go outside'],
+  };
+  const QUIPS = { dust50: 'Check under the bed.', crystal100: 'No stones, please.', sol100: 'Should have worn a hat.', bloom100: 'Peace.', frost50: 'Warm heart.', ember100: 'Take a week off.', leaf100: 'So many leaves.', rain50: 'The worst feeling there is.', mist50: 'Hello?', mist100: 'Sorry.', twin50: 'Which one is real?', setrain: 'Mostly cats.', settwin: 'Everyone looks the same.', nova1: 'What did you wish for?', total5000: 'The real ones are out there.', haul: 'Mind the wings.', quick: 'Nobody say butterfingers.', same: 'It has stopped running.', free: 'They said thanks.', lamp: 'Moths do it better.', split: 'Who started this?' };
   const LIST = [
-    ...STEPS.total.map(g => [`total${g}`, `${g.toLocaleString()} caught`, g, total]),
-    ...names.flatMap(k => STEPS[k === 'nova' ? k : 'type'].map(g => [`${k}${g}`, `${KINDS[k].name}: ${g} caught`, g, () => feats.n[k]])),
-    ...common.map(k => [`set${k}`, `Full set of ${KINDS[k].name}`, 7, () => feats.best[k]]), ...MORE.map(([id, name, , g, v]) => [id, name, g, v]),
+    ...STEPS.total.map((g, i) => [`total${g}`, CALLED.total[i], g, total, `Catch ${g.toLocaleString()} butterflies`]),
+    ...names.flatMap(k => STEPS[k === 'nova' ? k : 'type'].map((g, i) => [`${k}${g}`, CALLED[k][i], g, () => feats.n[k], `Catch ${g} ${KINDS[k].name}`])),
+    ...common.map(k => [`set${k}`, CALLED[k][3], 7, () => feats.best[k], `Pop all seven ${KINDS[k].name} in one net`]), ...MORE.map(([id, name, text, g, v]) => [id, name, g, v, text]),
   ];
   const keepFeats = () => { try { localStorage.setItem(FEATS, JSON.stringify(feats)); } catch {} }, earned = () => LIST.filter(f => feats.done[f[0]]).length;
   let fresh = [], earnT = 0;
   function check(quiet) {
     top('gallery', have()); top('same', most()); const got = LIST.filter(([id, , g, v]) => !feats.done[id] && v() >= g); for (const [id] of got) feats.done[id] = 1; keepFeats(); $('feats').lastElementChild.textContent = `${earned()}/${LIST.length}`; if (panel) paint();
-    if (!got.length || quiet) return; if (!$('earned').classList.contains('on')) { fresh = []; sound('unlock', { vol: .6 }); }
-    fresh.push(...got.map(f => f[1])); $('earned').lastElementChild.textContent = fresh.length > 1 ? `${fresh[0]} and ${fresh.length - 1} more` : fresh[0]; $('earned').classList.add('on'); clearTimeout(earnT); earnT = setTimeout(() => $('earned').classList.remove('on'), 4200);
+    if (!got.length || quiet) return; const box = $('earned'); if (!box.classList.contains('on')) { fresh = []; sound('unlock', { vol: .6 }); medal(got[0][0]); }
+    fresh.push(...got); const [, name, , , text] = fresh[0]; box.lastElementChild.replaceChildren(el('b', '', name), el('span', '', fresh.length > 1 ? `and ${fresh.length - 1} more` : text)); box.classList.add('on'); clearTimeout(earnT); earnT = setTimeout(() => box.classList.remove('on'), 5200);
   }
   // Called just before a click, a net or Twin's halves change anything
   const clicks = [];
@@ -688,26 +695,77 @@ async function start() {
   function noteNet(list) { const by = {}; for (const b of list) (by[b.kind] ||= new Set()).add(b.sp.key); for (const k in by) feats.best[k] = Math.max(feats.best[k], by[k].size); top('rainbow', Object.keys(by).filter(k => k !== 'nova').length); top('haul', list.length); top('novas', list.filter(b => b.kind === 'nova').length); check(); }
   function noteSplit(b) { if (!b.side) b.kin = { n: 0 }; if (b.kin) { top('split', ++b.kin.n); if (b.kin.n > 6) check(); } }
 
-  let panel = false; const parts = {};
-  function build() {
-    if (parts.sum) return; const box = $('panel'), sec = (h, cls, note) => { const s = el('section', cls), t = el('h3', '', h); s.append(t); if (note) s.append(el('p', 'note', note)); box.append(s); return s; }, bar = () => { const b = el('span', 'bar'); b.append(el('i')); return b; };
-    const s = sec('Butterflies caught', 'sum'); parts.sum = [el('b', 'big'), bar(), el('span', 'num')]; const r = el('div', 'line'); r.append(parts.sum[1], parts.sum[2]); s.append(parts.sum[0], r);
-    const t = el('ul', 'types'); parts.types = names.map(k => { const li = el('li'), n = el('span', 'type'), p = el('span', 'pips'), c = el('span', 'num'); li.style.setProperty('--c', rgb(k)); for (let i = 0; i < 3; i++) p.append(el('i')); li.append(n, p, c); t.append(li); return [k, n, p, c]; }); sec('Types').append(t);
-    const f = el('ul', 'types'); parts.sets = common.map(k => { const li = el('li'), n = el('span', 'type'), c = el('span', 'num'); li.style.setProperty('--c', rgb(k)); li.append(n, c); f.append(li); return [k, li, n, c]; }); sec('Full sets', '', 'Pop all seven of a type in one net').append(f);
-    const m = el('ul', 'more'); parts.more = MORE.map(([id, name, text, g, v]) => { const li = el('li'), d = el('div'), c = el('span', 'num'); d.append(el('b', '', name), el('p', '', text)); li.append(d, c); m.append(li); return [id, li, c, g, v]; }); sec('More').append(m);
+  // Achievements are the night sky: each type is a butterfly of stars with one achievement to a wing, and the rest are single stars below
+  const WINGS = [[[-5, -6], [-27, -36], [-52, -34], [-47, -10], [-23, 1]], [[5, -6], [27, -36], [52, -34], [47, -10], [23, 1]], [[-5, 6], [-24, 7], [-40, 24], [-27, 43], [-9, 24]], [[5, 6], [24, 7], [40, 24], [27, 43], [9, 24]]];
+  const SIGN = Object.fromEntries(names.map(k => [k, k === 'nova' ? ['nova1', 'nova5', 'nova10', 'novas'] : [`${k}10`, `${k}50`, `${k}100`, `set${k}`]])), LONE = [...STEPS.total.map(g => `total${g}`), 'gallery', 'rainbow', 'haul', 'split', 'ice', 'lamp', 'quick', 'same', 'free'];
+  const byId = Object.fromEntries(LIST.map(f => [f[0], f])), hueOf = k => KINDS[k].speck.map(v => v * 255 | 0), DIM = [150, 166, 200], WARM = [255, 230, 184], ink = (c, a) => `rgba(${c},${a})`, reached = id => feats.done[id] ? 1 : clamp(byId[id][3]() / byId[id][2]);
+  const haloes = {}, glowOf = c => haloes[c] ||= (() => { const e = el('canvas'), x = e.getContext('2d'); e.width = e.height = 64; const r = x.createRadialGradient(32, 32, 0, 32, 32, 32); for (let i = 0; i <= 12; i++) r.addColorStop(i / 12, ink(c, .8 * Math.exp(-i * i * .055) * (1 - i / 12))); x.fillStyle = r; x.fillRect(0, 0, 64, 64); return e; })();
+  // The specks of one butterfly: along each wing's edge (u says how far round), a few inside, and the stars at its corners
+  function butterflyOf(k, x, y, s, rot) {
+    const T = ([a, b]) => [x + s * (a * Math.cos(rot) - b * Math.sin(rot)), y + s * (a * Math.sin(rot) + b * Math.cos(rot))], body = []; for (let b = -9; b <= 13; b += 1.7 / s) body.push(T([R(-.3, .3), b]));
+    const wings = WINGS.map((w, i) => {
+      const P = w.map(T), len = P.map((p, j) => Math.hypot(P[(j + 1) % 5][0] - p[0], P[(j + 1) % 5][1] - p[1])), all = len.reduce((a, b) => a + b), edge = [], fill = []; let run = 0; const stars = [];
+      P.forEach((p, j) => { const q = P[(j + 1) % 5]; stars.push([...p, run / all, j === 2 || (j === 3 && i > 1), Math.random() * 6.28]); for (let t = 0; t < len[j]; t += 2.1) edge.push([p[0] + (q[0] - p[0]) * t / len[j] + R(-.3, .3), p[1] + (q[1] - p[1]) * t / len[j] + R(-.3, .3), (run + t) / all, R(.6, 1)]); run += len[j]; });
+      const mx = P.reduce((a, p) => a + p[0], 0) / 5, my = P.reduce((a, p) => a + p[1], 0) / 5; for (let m = 0; m < 34 * s; m++) { const j = Math.random() * 5 | 0, a = P[j], b = P[(j + 1) % 5], u = Math.random(), q = Math.sqrt(Math.random()) * .92; fill.push([mx + (a[0] + (b[0] - a[0]) * u - mx) * q, my + (a[1] + (b[1] - a[1]) * u - my) * q, R(.25, .6)]); }
+      return { id: SIGN[k][i], edge, fill, stars, mx, my };
+    });
+    return { k, x, y, s, c: hueOf(k), body, wings };
   }
-  const TICK = '✓';
-  function paint() {
-    build(); const n = total(), next = STEPS.total.find(g => n < g) || STEPS.total.at(-1); $('done2').textContent = `${earned()} of ${LIST.length}`; parts.sum[0].textContent = n.toLocaleString(); parts.sum[1].firstChild.style.width = Math.min(100, n / next * 100) + '%'; parts.sum[2].textContent = next.toLocaleString();
-    for (const [k, name, pips, c] of parts.types) { const v = feats.n[k], G = STEPS[k === 'nova' ? k : 'type']; name.textContent = v ? KINDS[k].name : '???'; name.classList.toggle('no', !v); [...pips.children].forEach((p, i) => p.classList.toggle('on', v >= G[i])); pips.title = G.join(', '); c.textContent = v.toLocaleString(); }
-    for (const [k, li, name, c] of parts.sets) { const v = feats.best[k], ok = !!feats.done['set' + k]; name.textContent = feats.n[k] ? KINDS[k].name : '???'; name.classList.toggle('no', !feats.n[k]); li.classList.toggle('ok', ok); c.textContent = ok ? TICK : `${v}/7`; }
-    for (const [id, li, c, g, v] of parts.more) { const ok = !!feats.done[id]; li.classList.toggle('ok', ok); c.textContent = ok ? TICK : g > 1 ? `${Math.min(v(), g)}/${g}` : ''; }
+  const speck = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill(); };
+  function drawSign(g, b, e = 1, only) {
+    const seen = feats.n[b.k] > 0; g.fillStyle = seen ? ink(b.c, .85) : ink(DIM, .3); for (const [x, y] of b.body) speck(g, x, y, .7);
+    for (const w of b.wings) {
+      const ok = !!feats.done[w.id], far = reached(w.id) * (only && only !== w.id ? 1 : e);
+      w.edge.forEach(([x, y, u, a], i) => { const lit = u < far; if (!lit && i % 2) return; g.fillStyle = lit ? ink(b.c, (ok ? .72 : .5) * a) : ink(DIM, .3 * a); speck(g, x, y, lit ? .62 : .5); });
+      if (ok) { g.globalAlpha = clamp(e * 2 - 1); for (const [x, y, a] of w.fill) { g.fillStyle = ink(b.c, a); speck(g, x, y, .55); } g.globalAlpha = 1; }
+      for (const [x, y, u, big] of w.stars) { const lit = ok && u <= far, r = lit ? (big ? 1.9 : 1.3) : u < far && far ? 1.1 : .9; if (lit) { const h = (big ? 9 : 6) * Math.max(.75, b.s); g.drawImage(glowOf(b.c), x - h, y - h, h * 2, h * 2); } g.fillStyle = lit ? '#fff' : u < far && far ? ink(b.c, .8) : ink(DIM, .5); speck(g, x, y, r); }
+    }
   }
-  function showFeats(on) { if (on === panel) return; panel = on; if (on) { paint(); $('earned').classList.remove('on'); sure(false); } $('panel').classList.toggle('on', on); $('panel').inert = !on; $('feats').setAttribute('aria-expanded', on); }
+  function drawLone(g, l, e = 1) {
+    const ok = !!feats.done[l.id], c = ok ? WARM : DIM; if (ok) { const h = 17 * e; g.drawImage(glowOf(WARM), l.x - h, l.y - h, h * 2, h * 2); }
+    for (let k = 0; k < 4; k++) { const n = ok ? 12 * e : 4.5; for (let q = 0; q < n; q += .8) { g.fillStyle = ink(c, ok ? 1 - q / 13 : .6); speck(g, l.x + [1, 0, -1, 0][k] * q, l.y + [0, 1, 0, -1][k] * q, .62); } }
+  }
+  let panel = false, sky = null, held = null, began = 0, seenAt = 0;
+  function chart() {
+    const W = innerWidth, H = innerHeight, box = $('panel'), slim = W < 700, cols = slim ? 3 : W < 1050 ? 4 : 6, rows = 12 / cols, arcs = slim ? 2 : 1, topY = slim ? 62 : 72, end = H * (slim ? .86 : .72), cellH = (end - topY - arcs * 46) / rows, cellW = W * .94 / cols, s = clamp(Math.min(cellH / 152, cellW / 128) / 1.35) * 1.35, q = Math.min(devicePixelRatio || 1, 2);
+    const cv = el('canvas'), base = el('canvas'); for (const c of [cv, base]) { c.width = W * q; c.height = H * q; } box.replaceChildren(cv); sky = { W, H, q, s, cv, base, g: cv.getContext('2d'), b: base.getContext('2d'), dust: [], signs: [], lone: [], hits: [], label: {} };
+    for (let i = 0; i < W * H / 1700; i++) sky.dust.push([R(0, W), H * .82 * Math.random() ** 1.15, R(.1, .5), R(.3, .75)]);
+    const DX = [0, 8, -6, 6, -8, 0], DY = [8, -20, 12, -12, 18, -8], hit = (id, x, y, w, k) => { const b = el('button'); b.type = 'button'; b.style.cssText = `left:${x - w / 2}px;top:${y - w / 2}px;width:${w}px;height:${w}px`; b.addEventListener('pointerenter', e => e.pointerType === 'mouse' && tell(id)); b.addEventListener('pointerleave', e => e.pointerType === 'mouse' && tell(null)); b.addEventListener('focus', () => tell(id)); b.addEventListener('blur', () => tell(null)); b.addEventListener('click', e => { e.stopPropagation(); tell(id); }); box.append(b); sky.hits.push([id, b]); };
+    names.forEach((k, n) => { const r = n / cols | 0, c = n % cols, flip = r % 2 ? -1 : 1, x = W * .03 + cellW * (c + .5) + DX[n % 6] * s, y = topY + cellH * (r + .5) - 12 * s + DY[(n + r) % 6] * flip * s * (slim ? .45 : 1), b = butterflyOf(k, x, y, s, [-.2, .14, -.08, .18, -.13, .1][n % 6] * flip); sky.signs.push(b);
+      const l = el('span', 'sign'); l.style.cssText = `left:${x}px;top:${y + 53 * s}px;--c:${rgb(k)}`; box.append(l); sky.label[k] = l; for (const w of b.wings) hit(w.id, w.mx, w.my, 46 * s, k); });
+    LONE.forEach((id, i) => { const per = slim ? [7, 6] : [13], r = i < per[0] ? 0 : 1, c = i - (r ? per[0] : 0), t = (c + (slim && r ? 1 : .5)) / per[0], x = W * (.05 + .9 * t), y = end - arcs * 46 + 24 + r * 46 + Math.sin(t * 5.4) * (slim ? 6 : 13); sky.lone.push({ id, x, y, r, a: Math.random() * 6.28 }); hit(id, x, y, 42); });
+    const tip = el('div'); tip.id = 'tip'; tip.setAttribute('role', 'status'); box.append(tip); sky.tip = tip;
+  }
+  function tell(id) {
+    held = id; const t = sky.tip, sign = sky.signs.find(b => b.wings.some(w => w.id === id)), lone = sky.lone.find(l => l.id === id); for (const k in sky.label) sky.label[k].classList.toggle('off', k === sign?.k); t.classList.toggle('on', !!id); if (!id) return;
+    const [, name, g, v, text] = byId[id], ok = !!feats.done[id]; t.style.setProperty('--c', sign ? rgb(sign.k) : ink(WARM, 1)); t.replaceChildren(el('b', '', name), el('span', '', text), ...(!ok && g > 1 ? [el('i', '', `${Math.min(v(), g).toLocaleString()} of ${g.toLocaleString()}`)] : ok && QUIPS[id] ? [el('i', '', QUIPS[id])] : []));
+    const w = t.offsetWidth, h = t.offsetHeight, x = sign ? sign.x : lone.x, y = sign ? sign.y + 50 * sky.s : lone.y + 16; t.style.left = Math.max(4, Math.min(sky.W - w - 4, x - w / 2)) + 'px'; t.style.top = Math.min(sky.H - h - 4, y - 14) + 'px';
+  }
+  function plotSky(e) {
+    const { b: g, q, W, H } = sky; g.setTransform(q, 0, 0, q, 0, 0); g.clearRect(0, 0, W, H); for (const [x, y, a, r] of sky.dust) { g.fillStyle = `rgba(200,215,255,${a})`; speck(g, x, y, r); }
+    for (let i = 1; i < sky.lone.length; i++) { const a = sky.lone[i - 1], b = sky.lone[i]; if (a.r !== b.r) continue; const n = Math.hypot(b.x - a.x, b.y - a.y) / 5; for (let j = 3; j < n - 3; j++) { g.fillStyle = ink([190, 205, 240], .24); speck(g, a.x + (b.x - a.x) * j / n, a.y + (b.y - a.y) * j / n, .45); } }
+    sky.signs.forEach((b, i) => { const t = clamp(e * 1.9 - i * .075), lit = b.wings.filter(w => feats.done[w.id]).length, r = 92 * b.s; if (lit) { g.globalAlpha = t * (.07 + .055 * lit); g.drawImage(glowOf(b.c), b.x - r, b.y - r, r * 2, r * 2); g.globalAlpha = 1; } drawSign(g, b, t * t * (3 - 2 * t)); });
+    sky.lone.forEach((l, i) => drawLone(g, l, clamp(e * 2 - .5 - i * .035)));
+  }
+  // Lines draw themselves in once, then only the lit stars twinkle
+  function shine(t) {
+    if (!panel || !sky) return; requestAnimationFrame(shine); if (t - seenAt < 30) return; seenAt = t; began ||= t; const e = reduced ? 1 : clamp((t - began) / 1900); if (sky.e !== e) { sky.e = e; plotSky(e); }
+    const { g, q, cv, base } = sky, on = (c, x, y, h, a) => { g.globalAlpha = a; g.drawImage(glowOf(c), x - h, y - h, h * 2, h * 2); }; g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, cv.width, cv.height); g.drawImage(base, 0, 0); g.setTransform(q, 0, 0, q, 0, 0); g.globalCompositeOperation = 'lighter';
+    if (e === 1) for (const b of sky.signs) for (const w of b.wings) { const at = w.id === held; if (!feats.done[w.id] && !at) continue; for (const [x, y, , big, p] of w.stars) { const k = reduced ? .3 : .5 + .5 * Math.sin(t * .0011 * (1 + p * .12) + p * 9); on(b.c, x, y, (big ? 13 : 8) * b.s * (at ? 1.35 : 1), (at ? .85 : .42) * (at ? .7 + .3 * k : k * k)); } }
+    if (e === 1) for (const l of sky.lone) { const at = l.id === held; if (feats.done[l.id] || at) on(feats.done[l.id] ? WARM : DIM, l.x, l.y, at ? 27 : 21, at ? .9 : reduced ? .2 : .45 * (.5 + .5 * Math.sin(t * .001 + l.a)) ** 2); } g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+  }
+  function paint() { if (!sky) return; $('panel').setAttribute('aria-label', `Achievements, ${earned()} of ${LIST.length}`); for (const k of names) { sky.label[k].textContent = feats.n[k] ? KINDS[k].name : '???'; sky.label[k].classList.toggle('no', !feats.n[k]); } for (const [id, b] of sky.hits) b.setAttribute('aria-label', `${byId[id][1]}: ${byId[id][4]}${feats.done[id] ? ', done' : ''}`); sky.e = -1; }
+  // The note: the same constellation in small, with the new wing drawing itself in
+  function medal(id) {
+    const c = $('earned').firstElementChild, g = c.getContext('2d'), k = names.find(k => SIGN[k].includes(id)), S = 72, b = k && butterflyOf(k, S / 2, S / 2, .62, -.1), l = { id, x: S / 2, y: S / 2 }, t0 = performance.now(); c.width = c.height = S * 2;
+    const go = () => { const e = reduced ? 1 : clamp((performance.now() - t0) / 1100), u = e * e * (3 - 2 * e); g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, S, S); if (b) { g.globalAlpha = .3; g.drawImage(glowOf(b.c), 0, 0, S, S); g.globalAlpha = 1; drawSign(g, b, u, id); } else { g.save(); g.translate(S / 2, S / 2); g.scale(1.7, 1.7); g.translate(-S / 2, -S / 2); drawLone(g, l, u); g.restore(); } if (e < 1) requestAnimationFrame(go); }; go();
+  }
+  function showFeats(on) { if (on === panel) return; panel = on; if (on) { $('earned').classList.remove('on'); sure(false); chart(); paint(); held = null; began = 0; requestAnimationFrame(shine); } $('panel').classList.toggle('on', on); $('panel').inert = !on; $('feats').setAttribute('aria-expanded', on); }
   $('feats').addEventListener('click', () => { sound(panel ? 'close' : 'open'); showFeats(!panel); });
-  addEventListener('pointerdown', e => { if (panel && !e.target.closest('#panel, #feats')) showFeats(false); });
+  $('panel').addEventListener('click', () => { if (panel) { sound('close'); showFeats(false); } });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && panel) { sound('close'); showFeats(false); $('feats').focus(); } });
+  addEventListener('resize', () => { if (panel) { chart(); paint(); } });
   check(true);
-
   // ---------- Loop ----------
   const use = k => { gl.useProgram(progs[k].p); const u = progs[k].u; gl.uniform2f(u.uView, VW, VH); if (u.uDpr) gl.uniform1f(u.uDpr, dpr); if (u.uTime) gl.uniform1f(u.uTime, now); return u; };
   const lightU = new Float32Array(32), iceU = new Float32Array(18); let last = performance.now(), sum = 0, n = 0, slow = 0;
