@@ -16,6 +16,26 @@ function wake() {
   if (off || !AC || !active()) return;
   if (!ctx) { try { ctx = new AC(); } catch { return; } out = ctx.createGain(); out.gain.value = .9; const c = ctx.createDynamicsCompressor(); c.threshold.value = -12; c.knee.value = 12; c.ratio.value = 4; c.attack.value = .006; c.release.value = .3; master = ctx.createGain(); master.gain.value = loud(); out.connect(c); c.connect(master); master.connect(ctx.destination); }      // only leans in when a lot is happening at once
   if (ctx.state !== 'running') ctx.resume().catch(() => {});
+  tick();
+}
+// Background music: one song at random, two minutes of quiet, then another, for as long as the page is open. The songs are the files named in music/tracks.json
+const MUSIC = '/projects/iconotypes/music/', GAP = 120, SOFT = .4;      // seconds between songs, and how loud next to the other sounds
+let songs = [], tune = null, bed = null, song = '', before = '', nextAt = 0, timer = 0, music = true, found = () => {};
+try { music = localStorage.getItem('music') !== 'off'; } catch {}
+export const backgroundMusic = () => fetch(MUSIC + 'tracks.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : []).then(list => { songs = list; if (songs.length) { found(); tick(); } }).catch(() => {});
+function tick() {                                                  // called whenever something changes: plays, pauses or waits as needed
+  clearTimeout(timer); if (!ctx || !songs.length) return;
+  if (off || !music || document.hidden) { if (tune) tune.pause(); return; }
+  if (song) { if (tune.paused) tune.play().catch(() => {}); return; }                                      // carry on where it stopped
+  const wait = nextAt - Date.now(); if (wait > 0) { timer = setTimeout(tick, wait); return; }
+  if (!tune) {
+    tune = new Audio(); bed = ctx.createGain(); ctx.createMediaElementSource(tune).connect(bed); bed.connect(master);
+    tune.addEventListener('ended', () => { song = ''; nextAt = Date.now() + GAP * 1000; tick(); });
+    tune.addEventListener('error', () => { songs = songs.filter(s => s !== song); song = ''; tick(); });      // missing file: try another
+  }
+  const pick = songs.length > 1 ? songs.filter(s => s !== before) : songs; song = before = pick[Math.random() * pick.length | 0];      // never the same one twice in a row
+  const t = ctx.currentTime; bed.gain.cancelScheduledValues(t); bed.gain.setValueAtTime(0, t); bed.gain.linearRampToValueAtTime(SOFT, t + 4);
+  tune.src = MUSIC + encodeURIComponent(song); tune.play().catch(() => {});
 }
 function start(bank, name, { pan = 0, vol = 1, rate = 1 } = {}) {
   const [from, len] = CUTS[bank][name], s = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime + .003; s.buffer = ready[bank]; s.playbackRate.value = rate;
@@ -38,15 +58,15 @@ if (has) {
   const first = () => { removeEventListener('pointermove', first); removeEventListener('pointerdown', first, true); if (!off) wanted.forEach(load); };
   addEventListener('pointermove', first, { passive: true }); addEventListener('pointerdown', first, { passive: true, capture: true });
   for (const k of ['pointerdown', 'pointerup', 'keydown']) addEventListener(k, wake, { passive: true, capture: true });
-  document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) setTimeout(() => { if (document.hidden) ctx.suspend(); }, 700); else if (!off) ctx.resume().catch(() => {}); });
+  document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) setTimeout(() => { if (document.hidden) { ctx.suspend(); tick(); } }, 700); else { if (!off) ctx.resume().catch(() => {}); tick(); } });
 }
 // The speaker button, on every page: opens a small slider with a mute button beside it. Both choices are remembered
 export function volume(b) {
   if (!b) return; const pop = document.createElement('div'), icon = b.innerHTML; pop.id = 'volume'; pop.setAttribute('role', 'group'); pop.setAttribute('aria-label', 'Volume');
-  pop.innerHTML = `<button type="button">${icon}</button><input type="range" min="0" max="100" step="1" aria-label="Volume">`; document.body.append(pop); const [mute, bar] = pop.children;
+  pop.innerHTML = `<button type="button">${icon}</button><input type="range" min="0" max="100" step="1" aria-label="Volume"><button type="button" class="tune" aria-label="Music" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 17.500V6l10-2v11.500"/><circle cx="6.500" cy="17.500" r="2.500"/><circle cx="16.500" cy="15.500" r="2.500"/><path class="no" d="M4 4l16 16"/></svg></button>`; document.body.append(pop); const [mute, bar, tuneB] = pop.children;
   const keep = () => { try { localStorage.setItem('sound', off ? 'off' : 'on'); localStorage.setItem('volume', level.toFixed(2)); } catch {} };
   const show = () => { const v = off ? 0 : level, n = v === 0 ? 'none' : v < .5 ? 'low' : 'high'; bar.value = Math.round(v * 100); bar.style.setProperty('--v', v * 100 + '%'); for (const x of [b, mute]) x.dataset.level = n; mute.setAttribute('aria-label', off ? 'Turn sound on' : 'Turn sound off'); mute.title = off ? 'Sound off' : 'Sound on'; };
-  const apply = () => { if (master) master.gain.setTargetAtTime(loud(), ctx.currentTime, .02); if (!off) { wake(); wanted.forEach(load); } else if (ctx) ctx.suspend(); show(); keep(); };
+  const apply = () => { if (master) master.gain.setTargetAtTime(loud(), ctx.currentTime, .02); if (!off) { wake(); wanted.forEach(load); } else if (ctx) { ctx.suspend(); tick(); } show(); keep(); };
   const open = on => { pop.classList.toggle('on', on); b.setAttribute('aria-expanded', on); };
   b.addEventListener('click', () => { const on = !pop.classList.contains('on'); sound('tap'); open(on); });
   mute.addEventListener('click', () => { off = !off; if (!off && level < .05) level = .5; apply(); if (!off) sound('soundOn'); });
@@ -54,6 +74,9 @@ export function volume(b) {
   bar.addEventListener('input', () => { const v = bar.value / 100; off = v === 0; level = v || before; apply(); });
   bar.addEventListener('change', () => { if (!off) sound('link'); });                                      // let go: hear the new level
   addEventListener('pointerdown', e => { if (!pop.contains(e.target) && !b.contains(e.target)) open(false); }); addEventListener('keydown', e => { if (e.key === 'Escape') open(false); });
+  const note = () => { tuneB.dataset.level = music ? 'high' : 'none'; tuneB.setAttribute('aria-pressed', music); tuneB.title = music ? 'Music on' : 'Music off'; }; note();
+  tuneB.addEventListener('click', () => { music = !music; try { localStorage.setItem('music', music ? 'on' : 'off'); } catch {} note(); sound('tap'); tick(); });
+  found = () => { tuneB.hidden = false; }; if (songs.length) found();                                     // the music button only shows when there is music
   show(); open(false);
 }
 // Links that leave the page wait a blink so that their sound is heard

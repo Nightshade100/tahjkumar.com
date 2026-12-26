@@ -40,7 +40,7 @@
     #volume { position: fixed; z-index: 4; top: calc(var(--pad) + 30px); right: var(--pad); display: flex; align-items: center; gap: 6px; padding: 5px 20px 5px 6px; border-radius: 999px; background: rgba(9, 12, 17, .88); border: 1px solid rgba(200, 225, 255, .2);
       opacity: 0; visibility: hidden; transform: translateY(-8px) scale(.98); transform-origin: top right; transition: opacity .22s, transform .3s cubic-bezier(.2,.7,.2,1), visibility 0s .3s; }
     #volume.on { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
-    #volume button { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; transition: color .2s, background .2s; } #volume button:hover, #volume button:focus-visible { color: var(--fg); background: rgba(200, 225, 255, .1); outline: none; } #volume svg { width: 18px; height: 18px; }
+    #volume button { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; transition: color .2s, background .2s; } #volume button:hover, #volume button:focus-visible { color: var(--fg); background: rgba(200, 225, 255, .1); outline: none; } #volume svg { width: 18px; height: 18px; } #volume:has(.tune:not([hidden])) { padding-right: 6px; } #volume .tune { margin-left: 4px; }
     #volume input { -webkit-appearance: none; appearance: none; width: 132px; height: 36px; margin: 0; background: none; cursor: pointer; touch-action: none; }
     #volume input::-webkit-slider-runnable-track { height: 3px; border-radius: 9px; background: linear-gradient(90deg, #a9efe6 var(--v, 50%), rgba(200, 225, 255, .22) var(--v, 50%)); }
     #volume input::-moz-range-track { height: 3px; border-radius: 9px; background: rgba(200, 225, 255, .22); } #volume input::-moz-range-progress { height: 3px; border-radius: 9px; background: #a9efe6; }
@@ -112,7 +112,7 @@
     #nogl { display: none; position: fixed; inset: 0; place-items: center; padding: var(--pad); text-align: center; line-height: 1.5; } .nogl #nogl { display: grid; } .nogl #count, .nogl #clear, .nogl #net, .nogl #sound { display: none; }
     @media (prefers-reduced-motion: reduce) { #atlas, #release, #log, #card, #plates img { transition-duration: .01s; transform: none; } .pop { --from: 0 !important; transition-duration: .2s; filter: none; } }
   </style>
-  <script type="module" src="iconotypes.js?v=840412c7"></script>
+  <script type="module" src="iconotypes.js?v=43da35c0"></script>
 </head>
 <body>
   <canvas id="garden" role="img" aria-label="Butterflies flying over a dark garden. Click one to see what it does"></canvas>
