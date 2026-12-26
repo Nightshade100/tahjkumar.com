@@ -46,12 +46,13 @@ function start(bank, name, { pan = 0, vol = 1, rate = 1, wait = 0 } = {}) {
 // A whole bunch popping: one wooden run downwards, a note for each butterfly, that always ends on a longer one. Big bunches start higher and end lower
 const RUN = [50, 52, 54, 57, 59, 62, 64, 66, 69, 71, 74, 76, 78, 81, 83, 86, 88, 90, 93, 95, 98, 100, 102], WOOD = [50, 57, 64, 71, 78, 86, 95], LAST = [50, 57, 62];
 export function falling(n, gap, pan = 0) {
-  n = Math.min(n, RUN.length); const low = Math.max(0, 5 - Math.ceil(Math.max(0, n - 10) / 2)), from = Math.min(low, RUN.length - n);
-  for (let i = 0; i < n; i++) { const m = RUN[from + n - 1 - i], end = i === n - 1, near = (end ? LAST : WOOD).reduce((a, b) => Math.abs(b - m) < Math.abs(a - m) ? b : a); sound((end ? 'last' : 'wood') + near, { rate: 2 ** ((m - near) / 12), vol: 1 - .35 * i / n, pan: pan + Math.sin(i * 2.4) * .8, wait: i * gap }); }
+  const span = Math.min(n, RUN.length), low = Math.max(0, 5 - Math.ceil(Math.max(0, span - 10) / 2)), from = Math.min(low, RUN.length - span);
+  for (let i = 0; i < n; i++) { const m = RUN[from + Math.round((n - 1 - i) * (span - 1) / Math.max(1, n - 1))], end = i === n - 1, near = (end ? LAST : WOOD).reduce((a, b) => Math.abs(b - m) < Math.abs(a - m) ? b : a); sound((end ? 'last' : 'wood') + near, { rate: 2 ** ((m - near) / 12), vol: 1 - .35 * i / n, pan: pan + Math.sin(i * 2.4) * .8, wait: i * gap }); }
 }
+const SCOOP = { scoopB: 0.68, scoopL: 0.56, scoop0: 0.37, scoop1: 0.29, scoop2: 0.23, scoopT: 0.25, scoopU: 0.34 };      // evens out the net's notes and brings them down to the level of the wooden run
 export function sound(name, o = {}) {                                // plays at once; if the file is still arriving, plays when it lands as long as that is soon enough to make sense
   if (off || !AC) return; wake(); if (!ctx) return;
-  if (name === 'scoop') { const m = SCALE[Math.min(SCALE.length - 1, o.i || 0)], [n, at] = NOTES.reduce((a, b) => Math.abs(b[1] - m) < Math.abs(a[1] - m) ? b : a); name = n; o = { ...o, rate: 2 ** ((m - at) / 12) }; }      // one note higher for each one caught; it only ever goes up
+  if (name === 'scoop') { const m = SCALE[Math.min(SCALE.length - 1, o.i || 0)], [n, at] = NOTES.reduce((a, b) => Math.abs(b[1] - m) < Math.abs(a[1] - m) ? b : a); name = n; o = { ...o, rate: 2 ** ((m - at) / 12), vol: (o.vol ?? 1) * SCOOP[n] }; }      // one note higher for each one caught; it only ever goes up
   const half = name === 'twin1' ? 1.19 : name === 'twin2' ? 1.41 : 0; if (half) name = 'twin';      // Twin's halves: the same sound, higher as they get smaller
   if (name === 'rain') sound('puff', { ...o, wait: 0 });      // a breath as the wings burst; the patter waits for the drops
   name = SAME[name] || name; if (name in TAKES) { const n = TAKES[name]; if (n) { turn[name] = ((turn[name] ?? Math.random() * n | 0) + 1 + (Math.random() * (n - 1) | 0)) % n; name += turn[name]; o = { ...o, rate: 2 ** ((Math.random() - .5) / 8) }; } }

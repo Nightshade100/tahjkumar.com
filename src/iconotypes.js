@@ -6,20 +6,20 @@ import LOG from './log.json';
 import { sound, falling, gardenSounds, backgroundMusic, volume, soundLink } from './iconotypes-sound.js';
 
 // Twelve types, seven butterflies in each. The type decides what a butterfly does; the species decides how it looks.
-// speck = trail, edge light and name colour, n = how many of the type fly at once on a computer, glow = [colour, strength]
+// speck = trail, edge light and name colour, glow = [colour, strength]
 const KINDS = {
-  dust:    { name: 'Dust',    speck: [.62, .93, .9],  n: 2 },
-  crystal: { name: 'Crystal', speck: [.75, .88, 1],   n: 2 },
-  sol:     { name: 'Sol',     speck: [1, .72, .32],   n: 2 },
-  bloom:   { name: 'Bloom',   speck: [1, .62, .78],   n: 2 },
-  frost:   { name: 'Frost',   speck: [.62, .82, 1],   n: 2 },
-  ember:   { name: 'Ember',   speck: [1, .42, .2],    n: 2, glow: [[1, .28, .1], .1] },
-  leaf:    { name: 'Leaf',    speck: [.6, .82, .45],  n: 2 },
-  rain:    { name: 'Rain',    speck: [.68, .9, .87],  n: 2 },
-  snow:    { name: 'Snow',    speck: [.93, .96, 1],   n: 2 },
-  mist:    { name: 'Mist',    speck: [.62, .63, .68], n: 2 },
-  twin:    { name: 'Twin',    speck: [.82, .7, 1],    n: 2 },
-  nova:    { name: 'Nova',    speck: [.8, .72, 1],    n: 0, glow: [[.62, .5, 1], .2] },      // rare: visits once at least one of every other type is caught
+  dust:    { name: 'Dust',    speck: [.62, .93, .9] },
+  crystal: { name: 'Crystal', speck: [.75, .88, 1] },
+  sol:     { name: 'Sol',     speck: [1, .72, .32] },
+  bloom:   { name: 'Bloom',   speck: [1, .62, .78] },
+  frost:   { name: 'Frost',   speck: [.62, .82, 1] },
+  ember:   { name: 'Ember',   speck: [1, .42, .2],    glow: [[1, .28, .1], .1] },
+  leaf:    { name: 'Leaf',    speck: [.6, .82, .45] },
+  rain:    { name: 'Rain',    speck: [.68, .9, .87] },
+  snow:    { name: 'Snow',    speck: [.93, .96, 1] },
+  mist:    { name: 'Mist',    speck: [.62, .63, .68] },
+  twin:    { name: 'Twin',    speck: [.82, .7, 1] },
+  nova:    { name: 'Nova',    speck: [.8, .72, 1],    glow: [[.62, .5, 1], .2] },      // rare: each catch has a 1 in 60 chance of bringing one
 };
 const BY = {}, ALL = []; for (const kind in KINDS) BY[kind] = ATLAS[kind].map(([key, name, latin, fact, by, licence, file, tinted]) => { const o = { key, kind, name: LOG[key][0], latin, log: LOG[key].slice(1), by, licence, file, tinted, i: ALL.length }; ALL.push(o); return o; });
 // Each Nova glows, trails specks and is edged in its own main colour
@@ -405,13 +405,15 @@ async function start() {
   const KEY = 'iconotypes'; let caught = {}; try { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); for (const s of ALL) if (o[s.key] > 0) caught[s.key] = o[s.key] | 0; } catch {}      // { species: how many times }, kept for future visits
   const have = () => ALL.filter(s => caught[s.key]).length;
   let freeing = false; const flock = [], fx = [], names = Object.keys(KINDS), common = names.filter(k => k !== 'nova');
-  // Which species comes next: usually one that has not been caught yet, and never one that is already here if that can be helped
-  const pick = a => a[Math.random() * a.length | 0];
-  function choose(kind, not) { const here = new Set(flock.map(b => b.sp)), free = BY[kind].filter(s => !here.has(s) && s !== not), fresh = free.filter(s => !caught[s.key]), sp = pick(fresh.length && (kind === 'nova' || Math.random() < .85) ? fresh : free.length ? free : BY[kind]); fetchWing(sp); return sp; }
+  // Who comes next is completely random: any of the 77, so several of a type (or even of a species) can be about at once. The one exception: catch two or more of a type lately (in the last six catches) and one arrival in three is a species of it that isn't about, those not in the gallery first
+  const pick = a => a[Math.random() * a.length | 0], USUAL = ALL.filter(s => s.kind !== 'nova'); const recent = [];
+  function missing() { const count = k => recent.filter(q => q === k).length, k = common.reduce((a, b) => count(b) > count(a) ? b : a); if (count(k) < 2) return []; const here = new Set(flock.map(b => b.sp)), gone = BY[k].filter(s => !here.has(s)), fresh = gone.filter(s => !caught[s.key]); return fresh.length ? fresh : gone; }
+  function any() { const m = missing(), sp = pick(m.length && Math.random() < 1 / 3 ? m : USUAL); fetchWing(sp); return sp; }
+  function choose(kind) { const here = new Set(flock.map(b => b.sp)), free = BY[kind].filter(s => !here.has(s)), fresh = free.filter(s => !caught[s.key]), sp = pick(fresh.length ? fresh : free.length ? free : BY[kind]); fetchWing(sp); return sp; }      // Nova: one not caught yet if possible
+  function restock(b, wait) { b.sp = any(); b.kind = b.sp.kind; b.wait = wait; }
   const base = () => clamp(Math.min(VW, VH) * .056, 34, 66);
-  const hatch = (kind, first) => ({ kind, sp: choose(kind), x: -999, y: 0, wait: 0, dir: 0, turn: 0, speed: 60, depth: kind === 'nova' ? 1.35 : R(.78, 1.5), phase: R(0, 6), wob: R(0, 6), T: R(0, 60), goal: [0, 0], goalT: 0, near: false, act: -1, hit: [0, 0], lit: 0, warm: 0, ice: 0, owed: 0, px: 0, py: 0, a: 0, rx: 0, ry: 0, head: 0, reach: 100, size: 50, fade: 0, rank: first ? 0 : Math.random() });
-  for (const k of common) for (let i = 0; i < (small ? 1 : KINDS[k].n); i++) flock.push(hatch(k, i === 0));      // at least one of each is always about
-  const want = flock.length;
+  const hatch = (kind, first, sp = kind ? choose(kind) : any()) => ({ kind: sp.kind, sp, x: -999, y: 0, wait: 0, dir: 0, turn: 0, speed: 60, depth: kind === 'nova' ? 1.35 : R(.78, 1.5), phase: R(0, 6), wob: R(0, 6), T: R(0, 60), goal: [0, 0], goalT: 0, near: false, act: -1, hit: [0, 0], lit: 0, warm: 0, ice: 0, owed: 0, px: 0, py: 0, a: 0, rx: 0, ry: 0, head: 0, reach: 100, size: 50, fade: 0, rank: first ? 0 : Math.random() });
+  const want = small ? 11 : 22; for (let i = 0; i < want; i++) flock.push(hatch(null, i < 11));      // how many fly at once
   // Everyone arrives from the left or right edge: a trickle when the page opens, then one for each that is popped
   function arrive(b) {
     const right = Math.random() < .5; b.size = base() * b.depth; b.x = b.px = right ? VW + b.size : -b.size; b.y = b.py = R(.12, .72) * VH;
@@ -433,7 +435,7 @@ async function start() {
   const patter = b => b.kind === 'rain' ? Math.max(0, .3 + Math.sqrt(2 * Math.max(0, VH * .945 - b.py) / (VH * 1.35)) - .35) : 0;      // how long until the first drops land, less the sound's quiet lead-in
   const side = b => b.px / VW * 2 - 1;                              // sounds come from where the butterfly is
   function touch(b) {
-    if (b.side) { sound('twin' + b.gen, { pan: side(b) }); const small = [1, .7, .48][b.gen]; dropSeed(b, { small, bright: .45 + .55 * small }); split(b); return; }                                // one of Twin's halves: doesn't add to the tally
+    if (!b.side) noteClick(b); if (b.side) { sound('twin' + b.gen, { pan: side(b) }); const small = [1, .7, .48][b.gen]; dropSeed(b, { small, bright: .45 + .55 * small }); split(b); return; }                                // one of Twin's halves: doesn't add to the tally
     const k = b.size / 2.2, dx = (mx - b.px) / k, dy = -(my - b.py) / k, h = b.head, c = Math.cos(-h), s = Math.sin(-h);
     b.hit = b.kind === 'dust' ? [(c * dx - s * dy) * .6, (s * dx + c * dy) * .6] : [dx * .6, dy * .6];
     if (b.kind === 'sol' || b.kind === 'twin') dropSeed(b);            // Twin's halves drop their own, above: the smaller the half, the smaller the flower
@@ -459,13 +461,13 @@ async function start() {
     if (near(e.clientX, e.clientY)) popBunch(); else { const b = under(e.clientX, e.clientY); if (b) touch(b); }
   }
   function popBunch() {                                             // one after another from the middle, bursting outwards so that what they grow is spread along the ground
-    const h = net.hold; if (!h || h.mode !== 'bunch' || net.queue.length) return; h.t = 99; const alone = h.list.length === 1; if (!alone) falling(h.list.length, .075, h.x / VW * 2 - 1);
+    const h = net.hold; if (!h || h.mode !== 'bunch' || net.queue.length) return; h.t = 99; const alone = h.list.length === 1; noteNet(h.list); if (!alone || h.list[0].kind === 'nova') falling(h.list.length, .075, h.x / VW * 2 - 1);
     [...h.list].sort((a, b) => Math.hypot(a.px - h.x, a.py - h.y) - Math.hypot(b.px - h.x, b.py - h.y)).forEach((b, i) => net.queue.push({ b, t: i * .075, a: i * 2.4 + R(-.3, .3), alone }));
   }
   function burst({ b, a, alone }) {
     b.net = null; b.tuck = 0; b.size = base() * b.depth; b.hit = [0, 0]; b.dir = a; b.speed = Math.min(VW, VH) * R(.45, 1.1); const x = clamp(b.px + Math.cos(a) * b.speed / 3.5, 30, VW - 30);
     if (b.kind === 'sol' || b.kind === 'twin') dropSeed(b, { spot: room(x) });
-    if (alone) sound(b.kind, { pan: side(b), wait: patter(b) }); const sp = b.sp; if (b.kind === 'sol') b.act = 0; else pop(b); found(sp);
+    if (alone || b.kind === 'nova') sound(b.kind, { pan: side(b), wait: patter(b) }); const sp = b.sp; if (b.kind === 'sol') b.act = 0; else pop(b); found(sp);
   }
   addEventListener('pointermove', e => { if (!net.on || (net.down && e.pointerId !== net.down.id)) return; net.tx = e.clientX; net.ty = e.clientY - lift(e); const d = net.down; if (d && !d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 7) { d.moved = true; if (net.hold && !near(d.x, d.y)) letGo(); if (net.hold) net.hold.mode = 'net'; else net.hold = { x: net.x, y: net.y, list: [], mode: 'net', t: 0 }; } });
   addEventListener('pointerup', e => netUp(e)); addEventListener('pointercancel', e => netUp(e, true));
@@ -498,7 +500,7 @@ async function start() {
   // Twin becomes two smaller ones, which part ways and leave by opposite sides. Catch those on their way out and they split too, twice more
   const SPLITS = 3;
   function split(b) {
-    const gen = (b.gen || 0) + 1, was = b.scale || 1;
+    noteSplit(b); const gen = (b.gen || 0) + 1, was = b.scale || 1;
     for (const side of [-1, 1]) fx.push({ ...b, act: 0, side, gen, was, scale: was * .74, x: b.px, y: b.py, phase: b.phase + (side > 0 ? .5 : 0), wob: R(0, 6) });
     for (let k = 0; k < 34 - gen * 6; k++) { const a = R(0, 6.2832), v = R(14, 74); tr.set([b.px + R(-8, 8), b.py + R(-8, 8), Math.cos(a) * v, Math.sin(a) * v, ...(k % 3 ? KINDS.twin.speck : [.95, .95, 1]), now + R(0, .12)], ti++ % TN * 8); } tDirty = true;
     if (b.side) b.act = 99;
@@ -506,9 +508,10 @@ async function start() {
   function pop(b) {                                                 // the effect stays behind; the butterfly itself is gone, and a new one is on its way
     if (b.kind === 'twin') { split(b);
     } else fx.push({ ...b, act: 0, seedling: false, land: b.kind === 'crystal' ? room(clamp(b.px + Math.cos(b.dir) * b.speed / 3.5, 30, VW - 30)) : undefined });
-    b.fade = 0; if (b.kind === 'nova') { b.wait = 1e9; b.done = true; return; } b.wait = R(3, 6); b.sp = choose(b.kind, b.sp);
+    b.fade = 0; if (b.kind === 'nova') { b.wait = 1e9; b.done = true; return; }
     if (b.kind === 'frost') { if (chills.length > 5) chills.shift(); chills.push({ x: b.px, t: -.35 }); }      // the plants below freeze for about ten seconds
     if (b.kind === 'frost') for (const o of flock) if (o !== b && o.fade > .5 && Math.hypot(o.px - b.px, o.py - b.py) < Math.min(VW, VH) * .27) o.ice = R(3.6, 4.6);
+    restock(b, R(3, 6));
   }
   function room(px) {                                               // the clearest spot nearby
     let x = 0, best = -1; for (let k = 0; k < 14 && best < 46; k++) { const c = clamp(px + R(-30, 30) * (1 + k * .5), 30, VW - 30), d = Math.min(99, ...flowers.map(q => Math.abs(q.x - c))); if (d > best) { best = d; x = c; } }
@@ -543,11 +546,11 @@ async function start() {
   };
   const icing = x => { let v = 0; for (const c of chills) { const [r, s] = chill(c), q = clamp((Math.abs(x - c.x) / r - .55) / .45); v = Math.max(v, s * (1 - q * q * (3 - 2 * q))); } return v; };
   const chill = c => { const t = Math.max(0, c.t), o = clamp((11 - t) / 1.6); return [1 + Math.min(VW, VH) * .4 * (1 - Math.exp(-t * 2)), clamp(t * 1.6) * o * o * (3 - 2 * o)]; };          // Frost: how far it has spread, how strong it is
-  function clearGarden() { letGo();                                          // every butterfly leaves by the nearest side, everything visitors grew sinks away, then new ones drift in as they did at the start
+  function clearGarden() { letGo();                                          // every butterfly but Nova leaves by the nearest side, everything visitors grew sinks away, then new ones drift in as they did at the start
     for (const q of flowers) q.old = true;
     for (const c of chills) c.t = Math.max(c.t, 9.4);
     for (let i = fx.length; i--;) if (fx[i].kind === 'seed') fx.splice(i, 1); else fx[i].seedling = true;
-    for (const b of flock) { if (b.guest) continue; if (b.fade > 0) { b.leave = b.x > VW / 2 ? 1 : -1; b.rush = true; b.ice = 0; b.act = -1; } else if (b.kind !== 'nova') b.wait = R(4, 12); }
+    for (const b of flock) { if (b.guest || b.kind === 'nova') continue; if (b.fade > 0) { b.leave = b.x > VW / 2 ? 1 : -1; b.rush = true; b.ice = 0; b.act = -1; } else b.wait = R(4, 12); }
   }
   function steer(b, dt, lights, chasers) {
     b.T += dt; const reach = clamp(Math.min(VW, VH) * .068, 42, 84), pace0 = clamp(VW * .085, 58, 150) * (.7 + .4 * b.depth) * (reduced ? .4 : 1);
@@ -577,13 +580,13 @@ async function start() {
 
   // ---------- Finding them ----------
   const $ = id => document.getElementById(id), rgb = k => `rgb(${KINDS[k].speck.map(v => v * 255 | 0)})`; let toastT = 0;
-  // Nova has no timer: every catch has a 1 in 30 chance of bringing one, and the 60th catch without one always does. One at a time, and it stays until it is clicked, even if the page is reloaded
-  const LUCK = 'iconotypes-nova', ODDS = 1 / 30, SURE = 60; let dry = 0, guest = null; try { const o = JSON.parse(localStorage.getItem(LUCK) || '{}'); dry = o.dry | 0; guest = BY.nova.find(s => s.key === o.here) || null; } catch {}
-  const keepLuck = () => { try { localStorage.setItem(LUCK, JSON.stringify({ dry, here: guest && guest.key })); } catch {} };
-  function bring(wait) { const n = hatch('nova', true); if (guest) { n.sp = guest; fetchWing(guest); } else guest = n.sp; n.wait = wait; flock.push(n); keepLuck(); }
-  function roll(sp) { if (sp.kind === 'nova') { guest = null; dry = 0; } else if (!guest && (++dry >= SURE || Math.random() < ODDS)) { dry = 0; bring(R(1.5, 4)); } keepLuck(); }
+  // Every catch has a 1 in 60 chance of bringing a Nova. There can be several, and each stays until it is popped, even if the page is reloaded
+  const LUCK = 'iconotypes-nova', ODDS = 1 / 60; let here = []; try { const o = JSON.parse(localStorage.getItem(LUCK) || '{}'); here = [].concat(o.here || []).filter(k => BY.nova.some(s => s.key === k)); } catch {}
+  const keepLuck = () => { try { localStorage.setItem(LUCK, JSON.stringify({ here })); } catch {} };
+  function bring(wait, sp) { const n = hatch('nova', true, sp); if (sp) fetchWing(sp); else { here.push(n.sp.key); keepLuck(); } n.wait = wait; flock.push(n); }
+  function roll(sp) { if (sp.kind === 'nova') { const i = here.indexOf(sp.key); if (i >= 0) here.splice(i, 1); keepLuck(); } else if (Math.random() < ODDS) bring(R(1.5, 4)); }
   function rare(soon) { if (have() === TOTAL && !$('net').classList.contains('on')) { $('net').classList.add('on'); if (soon) setTimeout(() => sound('unlock'), 900); } }      // the net is the reward for all of them
-  rare(); if (guest) bring(R(3, 7));
+  rare(); for (const k of here) bring(R(3, 7), BY.nova.find(s => s.key === k));
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(caught)); } catch {} };
 
   // ---------- The gallery: every species on its own plate, dark until it is caught ----------
@@ -618,14 +621,14 @@ async function start() {
   }
   let open = false, since = 0; const resting = () => open && performance.now() - since > 500;      // the garden waits while the gallery covers it
   function atlas(on) {
-    if (on === open) return; open = on; since = performance.now(); if (on) { hush(); buildAtlas(); tally(); toggleNet(false); $('atlas').scrollTop = 0; } asking(false); asked++; page(null);
+    if (on === open) return; open = on; since = performance.now(); if (on) { hush(); showFeats(false); $('earned').classList.remove('on'); buildAtlas(); tally(); toggleNet(false); $('atlas').scrollTop = 0; } asking(false); asked++; page(null);
     $('atlas').classList.toggle('on', on); $('atlas').inert = !on; for (const e of document.body.children) if (e.id !== 'atlas') e.inert = on; $('count').setAttribute('aria-expanded', on); (on ? $('shut') : $('count')).focus({ preventScroll: true }); if (!on) $('count').blur();
   }
   const asking = on => { $('release').classList.toggle('on', on); $('release').inert = !on; $('free').setAttribute('aria-expanded', on); };
   // Set them free: the garden empties, every butterfly that was caught rises from the flowers one after another and flutters away, then the usual ones come back
   function setFree() {
     const go = ALL.filter(s => caught[s.key]).map(s => [Math.random(), s]).sort((a, b) => a[0] - b[0]).map(v => v[1]), gap = Math.min(.16, 2 / go.length); let from = Math.random();
-    caught = {}; save(); guest = null; dry = 0; keepLuck(); $('net').classList.remove('on'); toggleNet(false); fx.length = 0; freeing = true;
+    top('gallery', have()); top('same', most()); top('free', 1); caught = {}; save(); here = []; recent.length = 0; keepLuck(); check(true); $('net').classList.remove('on'); toggleNet(false); fx.length = 0; freeing = true;
     for (let i = flock.length; i--;) { const b = flock[i]; if (b.kind === 'nova' || b.guest) flock.splice(i, 1); else { b.fade = 0; b.wait = 1; b.leave = b.lit = b.warm = b.ice = 0; b.act = -1; b.rush = b.free = false; } }
     go.forEach((s, i) => { const b = hatch(s.kind, true); b.sp = s; fetchWing(s); b.guest = true; from = (from + .382 + R(-.08, .08)) % 1; b.from = .08 + .84 * from; b.tilt = (b.from - .5) * .3 + R(-.3, .3); b.wait = .4 + i * gap; flock.push(b); });
     hush(); tally(); atlas(false); sound('clear');
@@ -640,14 +643,70 @@ async function start() {
   $('no').addEventListener('click', () => { sound('cancel'); sure(false); }); $('yes').addEventListener('click', () => { if (!$('sure').classList.contains('on')) return; sound('clear'); sure(false); clearGarden(); });
   $('net').addEventListener('click', e => { sure(false); if (!net.on) { const q = $('net').getBoundingClientRect(); net.x = net.tx = e.clientX || q.left; net.y = net.ty = (e.clientY || q.top) + (small ? 90 : 0); } sound(net.on ? 'netOff' : 'netOn'); toggleNet(!net.on); });
   gardenSounds(); backgroundMusic(); volume($('sound')); soundLink($('back'), 'back');
-  addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (reading) { shutPage(); return; } if ($('release').classList.contains('on')) { asking(false); return; } if (open) { sound('close'); atlas(false); return; } toggleNet(false); sure(false); });
+  addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (reading) { shutPage(); return; } if ($('release').classList.contains('on')) { asking(false); return; } if (open) { sound('close'); atlas(false); return; } if (panel) { sound('close'); showFeats(false); return; } toggleNet(false); sure(false); });
   addEventListener('pointerdown', e => { if (!e.target.closest('#sure, #clear')) sure(false); if (!e.target.closest('#release, #free')) asking(false); });
   function found(sp) {                                              // first time only: "You found Paper kite" at the top, the tally at the bottom
-    caught[sp.key] = (caught[sp.key] || 0) + 1; save(); roll(sp); if (caught[sp.key] > 1) return;
+    caught[sp.key] = (caught[sp.key] || 0) + 1; save(); feats.n[sp.kind]++; if (sp.kind !== 'nova') { recent.push(sp.kind); if (recent.length > 6) recent.shift(); } roll(sp); check(); if (caught[sp.key] > 1) return;
     rare(true); tally(); const pops = [$('you'), $('found')];
     $('kind').textContent = sp.name; $('kind').style.color = rgb(sp.kind); $('found').textContent = `${have()}/${TOTAL} butterflies found`;
     pops.forEach(p => p.classList.add('on')); clearTimeout(toastT); toastT = setTimeout(() => pops.forEach(p => p.classList.remove('on')), 4200);
   }
+
+  // ---------- Achievements ----------
+  // Kept apart from the gallery, so freeing the butterflies doesn't wipe them. n = catches per type, best = most different species of a type popped in one net
+  const FEATS = 'iconotypes-feats', tally0 = f => Object.fromEntries(names.map(k => [k, f(k)])), feats = { n: tally0(k => BY[k].reduce((a, s) => a + (caught[s.key] || 0), 0)), best: tally0(() => 0), top: {}, done: {} };
+  try { const o = JSON.parse(localStorage.getItem(FEATS) || '{}'); for (const k of names) { if (o.n) feats.n[k] = Math.max(feats.n[k], o.n[k] | 0); if (o.best) feats.best[k] = o.best[k] | 0; } Object.assign(feats.top, o.top); Object.assign(feats.done, o.done); } catch {}
+  const total = () => names.reduce((a, k) => a + feats.n[k], 0), most = () => Math.max(0, ...Object.values(caught)), top = (id, v) => { feats.top[id] = Math.max(feats.top[id] || 0, v); }, at = id => () => feats.top[id] || 0;
+  const STEPS = { total: [100, 500, 1000, 5000], nova: [1, 5, 10], type: [10, 50, 100] };
+  const MORE = [
+    ['gallery', 'Collector', 'Catch all 84 species', 84, () => Math.max(have(), at('gallery')())],
+    ['rainbow', 'One of each', 'Pop all 11 types in one net, Nova not needed', 11, at('rainbow')],
+    ['haul', 'Full net', 'Pop 20 butterflies in one net', 20, at('haul')],
+    ['novas', 'Double Nova', 'Pop two Novas in one net', 2, at('novas')],
+    ['split', 'Seven splits', 'Split one Twin until no halves are left to split', 7, at('split')],
+    ['ice', 'Cold snap', 'Catch a butterfly that Frost has frozen', 1, at('ice')],
+    ['lamp', 'By lamplight', 'Catch a butterfly beside a glowing Sol', 1, at('lamp')],
+    ['quick', 'Quick hands', 'Catch 5 in 4 seconds without the net', 5, at('quick')],
+    ['same', 'Old friend', 'Catch the same species 25 times', 25, () => Math.max(most(), at('same')())],
+    ['free', 'Open window', 'Free the butterflies', 1, at('free')],
+  ];
+  const LIST = [
+    ...STEPS.total.map(g => [`total${g}`, `${g.toLocaleString()} caught`, g, total]),
+    ...names.flatMap(k => STEPS[k === 'nova' ? k : 'type'].map(g => [`${k}${g}`, `${KINDS[k].name}: ${g} caught`, g, () => feats.n[k]])),
+    ...common.map(k => [`set${k}`, `Full set of ${KINDS[k].name}`, 7, () => feats.best[k]]), ...MORE.map(([id, name, , g, v]) => [id, name, g, v]),
+  ];
+  const keepFeats = () => { try { localStorage.setItem(FEATS, JSON.stringify(feats)); } catch {} }, earned = () => LIST.filter(f => feats.done[f[0]]).length;
+  let fresh = [], earnT = 0;
+  function check(quiet) {
+    top('gallery', have()); top('same', most()); const got = LIST.filter(([id, , g, v]) => !feats.done[id] && v() >= g); for (const [id] of got) feats.done[id] = 1; keepFeats(); $('feats').lastElementChild.textContent = `${earned()}/${LIST.length}`; if (panel) paint();
+    if (!got.length || quiet) return; if (!$('earned').classList.contains('on')) { fresh = []; sound('unlock', { vol: .6 }); }
+    fresh.push(...got.map(f => f[1])); $('earned').lastElementChild.textContent = fresh.length > 1 ? `${fresh[0]} and ${fresh.length - 1} more` : fresh[0]; $('earned').classList.add('on'); clearTimeout(earnT); earnT = setTimeout(() => $('earned').classList.remove('on'), 4200);
+  }
+  // Called just before a click, a net or Twin's halves change anything
+  const clicks = [];
+  function noteClick(b) { if (b.ice > 0) top('ice', 1); if (b.warm > .35) top('lamp', 1); clicks.push(now); while (clicks[0] < now - 4) clicks.shift(); top('quick', clicks.length); }
+  function noteNet(list) { const by = {}; for (const b of list) (by[b.kind] ||= new Set()).add(b.sp.key); for (const k in by) feats.best[k] = Math.max(feats.best[k], by[k].size); top('rainbow', Object.keys(by).filter(k => k !== 'nova').length); top('haul', list.length); top('novas', list.filter(b => b.kind === 'nova').length); check(); }
+  function noteSplit(b) { if (!b.side) b.kin = { n: 0 }; if (b.kin) { top('split', ++b.kin.n); if (b.kin.n > 6) check(); } }
+
+  let panel = false; const parts = {};
+  function build() {
+    if (parts.sum) return; const box = $('panel'), sec = (h, cls, note) => { const s = el('section', cls), t = el('h3', '', h); s.append(t); if (note) s.append(el('p', 'note', note)); box.append(s); return s; }, bar = () => { const b = el('span', 'bar'); b.append(el('i')); return b; };
+    const s = sec('Butterflies caught', 'sum'); parts.sum = [el('b', 'big'), bar(), el('span', 'num')]; const r = el('div', 'line'); r.append(parts.sum[1], parts.sum[2]); s.append(parts.sum[0], r);
+    const t = el('ul', 'types'); parts.types = names.map(k => { const li = el('li'), n = el('span', 'type'), p = el('span', 'pips'), c = el('span', 'num'); li.style.setProperty('--c', rgb(k)); for (let i = 0; i < 3; i++) p.append(el('i')); li.append(n, p, c); t.append(li); return [k, n, p, c]; }); sec('Types').append(t);
+    const f = el('ul', 'types'); parts.sets = common.map(k => { const li = el('li'), n = el('span', 'type'), c = el('span', 'num'); li.style.setProperty('--c', rgb(k)); li.append(n, c); f.append(li); return [k, li, n, c]; }); sec('Full sets', '', 'Pop all seven of a type in one net').append(f);
+    const m = el('ul', 'more'); parts.more = MORE.map(([id, name, text, g, v]) => { const li = el('li'), d = el('div'), c = el('span', 'num'); d.append(el('b', '', name), el('p', '', text)); li.append(d, c); m.append(li); return [id, li, c, g, v]; }); sec('More').append(m);
+  }
+  const TICK = '✓';
+  function paint() {
+    build(); const n = total(), next = STEPS.total.find(g => n < g) || STEPS.total.at(-1); $('done2').textContent = `${earned()} of ${LIST.length}`; parts.sum[0].textContent = n.toLocaleString(); parts.sum[1].firstChild.style.width = Math.min(100, n / next * 100) + '%'; parts.sum[2].textContent = next.toLocaleString();
+    for (const [k, name, pips, c] of parts.types) { const v = feats.n[k], G = STEPS[k === 'nova' ? k : 'type']; name.textContent = v ? KINDS[k].name : '???'; name.classList.toggle('no', !v); [...pips.children].forEach((p, i) => p.classList.toggle('on', v >= G[i])); pips.title = G.join(', '); c.textContent = v.toLocaleString(); }
+    for (const [k, li, name, c] of parts.sets) { const v = feats.best[k], ok = !!feats.done['set' + k]; name.textContent = feats.n[k] ? KINDS[k].name : '???'; name.classList.toggle('no', !feats.n[k]); li.classList.toggle('ok', ok); c.textContent = ok ? TICK : `${v}/7`; }
+    for (const [id, li, c, g, v] of parts.more) { const ok = !!feats.done[id]; li.classList.toggle('ok', ok); c.textContent = ok ? TICK : g > 1 ? `${Math.min(v(), g)}/${g}` : ''; }
+  }
+  function showFeats(on) { if (on === panel) return; panel = on; if (on) { paint(); $('earned').classList.remove('on'); sure(false); } $('panel').classList.toggle('on', on); $('panel').inert = !on; $('feats').setAttribute('aria-expanded', on); }
+  $('feats').addEventListener('click', () => { sound(panel ? 'close' : 'open'); showFeats(!panel); });
+  addEventListener('pointerdown', e => { if (panel && !e.target.closest('#panel, #feats')) showFeats(false); });
+  check(true);
 
   // ---------- Loop ----------
   const use = k => { gl.useProgram(progs[k].p); const u = progs[k].u; gl.uniform2f(u.uView, VW, VH); if (u.uDpr) gl.uniform1f(u.uDpr, dpr); if (u.uTime) gl.uniform1f(u.uTime, now); return u; };
@@ -706,10 +765,10 @@ async function start() {
       if (!stay) { b.fade -= dt; if (b.fade <= 0) { b.fade = 0; b.wait = 1; return; } }
       b.tuck = (b.tuck || 0) + ((b.net ? 1 : 0) - (b.tuck || 0)) * Math.min(1, dt * (b.net ? 6 : 1.8)); b.size = base() * b.depth * (1 - .34 * b.tuck); b.reach = Math.min(VW, VH) * (.13 + .3 * b.lit);
       if (b.net) carry(b, dt); else steer(b, dt, lights, chasers);
-      // Nobody stays for good. When its time is up a butterfly keeps wandering as before, but the edges stop turning it back, so sooner or later it strays off and a different species of its type comes in
+      // Nobody stays for good. When its time is up a butterfly keeps wandering as before, but the edges stop turning it back, so sooner or later it strays off and another comes in
       if (!b.guest && !b.net && b.act < 0 && b.ice <= 0) b.visit -= dt * (b.kind !== 'nova' && caught[b.sp.key] ? 1.5 : 1); b.free = b.visit <= 0 && b.act < 0 && !b.net && !b.guest;
       if (b.guest && (b.y < -b.size || b.x < -b.size || b.x > VW + b.size)) { b.done = true; return; }
-      if ((b.leave || b.free) && (b.x < -b.size || b.x > VW + b.size || b.y < -b.size)) { b.fade = 0; if (b.kind === 'nova') { b.wait = R(4, 12); return; } b.wait = R(1.5, 5); b.sp = choose(b.kind, b.sp); return; }
+      if ((b.leave || b.free) && (b.x < -b.size || b.x > VW + b.size || b.y < -b.size)) { b.fade = 0; restock(b, R(1.5, 5)); return; }
       if (b.ice > 0) b.ice -= dt;
       b.phase += dt * (9 + 3.5 * Math.sin(b.T * .8 + b.wob) + (b.near ? 2.5 : 0) + (b.guest ? 7 : 0)) * (reduced ? .4 : 1) * (b.ice > 0 ? 0 : 1);
       b.px = b.x; b.py = b.y - Math.sin(b.phase - .8) * b.size * .06; b.head = -b.dir - Math.PI / 2; b.a = .42 + .62 * Math.sin(b.phase);
@@ -724,7 +783,7 @@ async function start() {
       }
     });
     for (let k = flock.length; k--;) if (flock[k].done) flock.splice(k, 1);
-    if (freeing && !flock.some(b => b.guest)) { freeing = false; [...flock].sort(() => Math.random() - .5).forEach((b, i) => { b.sp = choose(b.kind); b.wait = .8 + i * (small ? .75 : .42) + R(0, .5); }); }      // all gone: the garden fills up again as it did at the start
+    if (freeing && !flock.some(b => b.guest)) { freeing = false; [...flock].sort(() => Math.random() - .5).forEach((b, i) => restock(b, .8 + i * (small ? .75 : .42) + R(0, .5))); }      // all gone: the garden fills up again as it did at the start
     if (tagged) { if ((tagT -= dt) <= 0 || tagged.fade < .5) { $('tag').classList.remove('on'); tagged = null; } else follow(); }
     cvs.style.cursor = net.on ? 'none' : under(mx, my) ? 'pointer' : '';
   }
