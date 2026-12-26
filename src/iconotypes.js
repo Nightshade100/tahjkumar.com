@@ -268,7 +268,7 @@ async function start() {
     }
     return a;
   }
-  const MAX = 80, strip = [];
+  const MAX = 128, strip = [];
   for (let i = 0; i <= 28; i++) { const x = (i / 28 - .5) * SPAN; strip.push(x, SPAN / 2, x, -SPAN / 2); }
   const inst = new Float32Array(MAX * 20), instB = buf(inst, true), vWings = vao([[buf(new Float32Array(strip)), [2]], [instB, [4, 4, 4, 4, 4], true]]);
   const halo = new Float32Array(MAX * 8), haloB = buf(halo, true), quad = buf(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1])), vHalo = vao([[quad, [2]], [haloB, [4, 4], true]]);
@@ -550,7 +550,7 @@ async function start() {
     b.T += dt; const reach = clamp(Math.min(VW, VH) * .068, 42, 84), pace0 = clamp(VW * .085, 58, 150) * (.7 + .4 * b.depth) * (reduced ? .4 : 1);
     if (b.ice > 0) { b.speed = 0; b.y += 5 * dt; return; }                         // frozen in mid-air
     const drift = Math.sin(b.T * 1.1 + b.wob) * 1.1 + Math.sin(b.T * 2.7 + b.wob * 3) * .8;
-    if (b.guest) { const up = drift * 1.25 + clamp(wrap(-Math.PI / 2 + b.tilt - b.dir), -1.2, 1.2) * 1.5; b.turn += (clamp(up, -2.8, 2.8) - b.turn) * Math.min(1, dt * 7); b.dir += b.turn * dt; b.speed += (pace0 * 1.55 * (1 + .18 * Math.sin(b.T * 1.6 + b.wob)) - b.speed) * Math.min(1, dt * 3); b.x += Math.cos(b.dir) * b.speed * dt; b.y += Math.sin(b.dir) * b.speed * dt; return; }      // set free: the usual fluttering, drifting upwards
+    if (b.guest) { const up = drift * 1.7 + clamp(wrap(-Math.PI / 2 + b.tilt - b.dir), -1.2, 1.2) * 3.2; b.turn += (clamp(up, -4.5, 4.5) - b.turn) * Math.min(1, dt * 8); b.dir += b.turn * dt; b.speed = VH * .62 * (1 + .14 * Math.sin(b.T * 2.4 + b.wob)); b.x += Math.cos(b.dir) * b.speed * dt; b.y += Math.sin(b.dir) * b.speed * dt; return; }      // set free: a quick flutter upwards
     let tx = mx, ty = my, r = reach, follow = chasers.includes(b) && !b.leave && !b.free; const mine = follow;
     if (!follow && !b.leave && !b.free && b.kind !== 'sol') for (const l of lights) { const q = Math.hypot(l.x - b.x, l.y - b.y); if (l.lit > .5 && q < l.reach * 1.7) { follow = true; tx = l.x; ty = l.y; r = reach * (1.1 + b.rank * 1.5); break; } }
     let want, agility, pace;
@@ -621,10 +621,10 @@ async function start() {
   const asking = on => { $('release').classList.toggle('on', on); $('release').inert = !on; $('free').setAttribute('aria-expanded', on); };
   // Set them free: the garden empties, every butterfly that was caught rises from the flowers one after another and flutters away, then the usual ones come back
   function setFree() {
-    const go = ALL.filter(s => caught[s.key]).map(s => [Math.random(), s]).sort((a, b) => a[0] - b[0]).map(v => v[1]), gap = clamp(26 / go.length, .3, .8); let from = Math.random();
+    const go = ALL.filter(s => caught[s.key]).map(s => [Math.random(), s]).sort((a, b) => a[0] - b[0]).map(v => v[1]), gap = Math.min(.16, 2 / go.length); let from = Math.random();
     caught = {}; save(); $('net').classList.remove('on'); toggleNet(false); fx.length = 0; freeing = true;
     for (let i = flock.length; i--;) { const b = flock[i]; if (b.kind === 'nova' || b.guest) flock.splice(i, 1); else { b.fade = 0; b.wait = 1; b.leave = b.lit = b.warm = b.ice = 0; b.act = -1; b.rush = b.free = false; } }
-    go.forEach((s, i) => { const b = hatch(s.kind, true); b.sp = s; fetchWing(s); b.guest = true; from = (from + .382 + R(-.08, .08)) % 1; b.from = .08 + .84 * from; b.tilt = (b.from - .5) * .5 + R(-.4, .4); b.wait = .7 + i * gap + R(0, .1); flock.push(b); });
+    go.forEach((s, i) => { const b = hatch(s.kind, true); b.sp = s; fetchWing(s); b.guest = true; from = (from + .382 + R(-.08, .08)) % 1; b.from = .08 + .84 * from; b.tilt = (b.from - .5) * .3 + R(-.3, .3); b.wait = .4 + i * gap; flock.push(b); });
     hush(); tally(); atlas(false); sound('clear');
   }
   const sure = on => { $('sure').classList.toggle('on', on); $('clear').setAttribute('aria-expanded', on); };       // the bin asks before it clears anything
@@ -708,7 +708,7 @@ async function start() {
       if (b.guest && (b.y < -b.size || b.x < -b.size || b.x > VW + b.size)) { b.done = true; return; }
       if ((b.leave || b.free) && (b.x < -b.size || b.x > VW + b.size || b.y < -b.size)) { b.fade = 0; b.wait = b.kind === 'nova' ? NOVA_GAP() : R(1.5, 5); b.done = b.kind === 'nova' && !unlocked(); b.sp = choose(b.kind, b.sp); return; }
       if (b.ice > 0) b.ice -= dt;
-      b.phase += dt * (9 + 3.5 * Math.sin(b.T * .8 + b.wob) + (b.near ? 2.5 : 0)) * (reduced ? .4 : 1) * (b.ice > 0 ? 0 : 1);
+      b.phase += dt * (9 + 3.5 * Math.sin(b.T * .8 + b.wob) + (b.near ? 2.5 : 0) + (b.guest ? 7 : 0)) * (reduced ? .4 : 1) * (b.ice > 0 ? 0 : 1);
       b.px = b.x; b.py = b.y - Math.sin(b.phase - .8) * b.size * .06; b.head = -b.dir - Math.PI / 2; b.a = .42 + .62 * Math.sin(b.phase);
       b.rx = .35 + .1 * Math.sin(b.T * 1.7); b.ry = .15 * Math.sin(b.T * 1.1 + b.wob) + b.turn * .1;
       if (b.act >= 0 && (b.act += dt) > 9) { b.act = -1; if (b.kind === 'sol') b.visit = 0; }      // once its light has faded, Sol makes way for another
