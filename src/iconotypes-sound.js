@@ -1,0 +1,62 @@
+// Sound for the whole site. Every sound was made for this site: soft piano (Versilian's CC0 Steinway recordings) and glassy keys, all in one scale so that overlaps make harmony.
+// Two files, fetched only once someone starts using the page: a small one for buttons and the homepage, and the garden's own.
+const FILES = { core: '/projects/sounds.mp3?v=bf9d88f7', garden: '/projects/garden/sounds.mp3?v=dba10569', ui: '/projects/iconotypes/sounds.mp3?v=4ea7cc70', nova: '/projects/iconotypes/nova.mp3?v=f00435f2' };
+const CUTS = { core: {dust:[0.12,3.164],tap:[3.4037,1.549],open:[5.0729,1.661],close:[6.8536,1.668],link:[8.642,1.636],back:[10.3976,1.708],soundOn:[12.2251,2.24],absorb:[14.5847,3.42],charge:[18.1243,4.758],away:[23.0025,3.924]}, garden: {crystal:[0.12,4.988],sol:[5.2282,5.268],bloom:[10.6162,3.537],frost:[14.2733,4.384],ember:[18.7778,5.256],leaf:[24.1539,4.178],rain:[28.4523,4.698],snow:[33.2702,5.134],mist:[38.5243,5.69],twin:[44.3343,4.815],nova:[49.2695,9.844],a_crystal:[59.2338,2.516],a_sol:[61.87,2.6],a_frost:[64.59,2.383],a_ember:[67.0926,2.576],a_snow:[69.7887,2.598],a_twin:[72.5063,2.305],twin1:[74.9311,3.169],twin2:[78.2205,3.148],clear:[81.4888,3.841],label:[85.4501,1.3],cancel:[86.8701,1.3],unlock:[88.2901,3.525],netOn:[91.9352,2.479],netOff:[94.5346,2.406],drop:[97.0603,2.685],scoopB:[99.8649,2.191],scoopL:[102.1763,2.099],scoop0:[104.3955,2.169],scoop1:[106.6843,2.2],scoop2:[109.0043,2.0],scoopT:[111.1243,1.951],scoopU:[113.1948,1.646]}, nova: { nova: [0, 5.95] }, ui: {tap0:[0.12,0.508],tap1:[0.7484,0.5],tap2:[1.3684,0.513],tap3:[2.0014,0.503],open0:[2.6246,0.796],open1:[3.5403,0.772],open2:[4.4322,0.714],open3:[5.2664,0.836],close0:[6.2229,0.502],close1:[6.8451,0.511],close2:[7.4761,0.511],close3:[8.107,0.521],clear0:[8.7483,0.996],clear1:[9.864,1.034],clear2:[11.0176,1.017],clear3:[12.1544,1.049],unlock:[13.3236,1.362],dust:[14.8057,0.34],crystal:[15.2661,0.45],sol:[15.8364,0.685],bloom:[16.6419,0.218],frost:[16.9795,0.455],ember:[17.5544,0.585],leaf:[18.2595,0.436],rain:[18.8159,0.56],snow:[19.4955,0.449],mist:[20.0641,0.928],twin:[21.112,0.763]} };      // name: [starts at, lasts]
+// Real recordings for the buttons, a few takes of each so that none repeats exactly
+const TAKES = { tap: 4, open: 4, close: 4, clear: 4, unlock: 0 }, SAME = { cancel: 'tap', netOn: 'tap', netOff: 'tap', link: 'tap', soundOn: 'tap' }, turn = {}, FLIES = ['dust', 'crystal', 'sol', 'bloom', 'frost', 'ember', 'leaf', 'rain', 'snow', 'mist', 'twin'];
+const SCALE = [57, 59, 62, 64, 66, 69, 71, 74, 76, 78, 81, 83, 86, 88, 90, 93, 95, 98, 100, 102, 105, 107, 110], NOTES = [['scoopB', 57], ['scoopL', 64], ['scoop0', 71], ['scoop1', 79], ['scoop2', 87], ['scoopT', 95], ['scoopU', 104]];      // the net's climb: 23 notes, as many as there are butterflies
+const has = typeof window !== 'undefined', AC = has && (window.AudioContext || window.webkitAudioContext), OAC = has && (window.OfflineAudioContext || window.webkitOfflineAudioContext);
+let ctx = null, out = null, master = null, off = false, level = .5, wanted = ['core']; const banks = {}, ready = {}, last = {};
+try { off = localStorage.getItem('sound') === 'off'; const v = parseFloat(localStorage.getItem('volume')); if (v >= 0 && v <= 1) level = v; } catch {}
+const loud = () => level ** 1.32;                                 // slider to loudness: halfway is the normal, soft level
+const load = n => banks[n] || (banks[n] = AC && OAC ? fetch(FILES[n]).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => new Promise((yes, no) => new OAC(1, 1, 32000).decodeAudioData(b, yes, no))).then(b => ready[n] = b).catch(() => null) : Promise.resolve(null));
+export const gardenSounds = () => { wanted = ['core', 'garden', 'ui', 'nova']; };
+const active = () => !navigator.userActivation || navigator.userActivation.hasBeenActive;      // browsers only allow sound after a click or key press
+function wake() {
+  if (off || !AC || !active()) return;
+  if (!ctx) { try { ctx = new AC(); } catch { return; } out = ctx.createGain(); out.gain.value = .9; const c = ctx.createDynamicsCompressor(); c.threshold.value = -12; c.knee.value = 12; c.ratio.value = 4; c.attack.value = .006; c.release.value = .3; master = ctx.createGain(); master.gain.value = loud(); out.connect(c); c.connect(master); master.connect(ctx.destination); }      // only leans in when a lot is happening at once
+  if (ctx.state !== 'running') ctx.resume().catch(() => {});
+}
+function start(bank, name, { pan = 0, vol = 1, rate = 1 } = {}) {
+  const [from, len] = CUTS[bank][name], s = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime + .003; s.buffer = ready[bank]; s.playbackRate.value = rate;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .003); let end = g; if (ctx.createStereoPanner) { end = ctx.createStereoPanner(); end.pan.value = Math.max(-.4, Math.min(.4, pan * .4)); g.connect(end); }
+  s.connect(g); end.connect(out); s.start(t, from, len); const was = last[name]; if (was && !name.startsWith('scoop')) was.gain.setTargetAtTime(was.gain.value * .35, t, .25); last[name] = g; s.onended = () => { if (last[name] === g) delete last[name]; end.disconnect(); };      // the same sound again: the earlier one steps back
+}
+export function sound(name, o = {}) {                                // plays at once; if the file is still arriving, plays when it lands as long as that is soon enough to make sense
+  if (off || !AC) return; wake(); if (!ctx) return;
+  if (name === 'scoop') { const m = SCALE[Math.min(SCALE.length - 1, o.i || 0)], [n, at] = NOTES.reduce((a, b) => Math.abs(b[1] - m) < Math.abs(a[1] - m) ? b : a); name = n; o = { ...o, rate: 2 ** ((m - at) / 12) }; }      // one note higher for each one caught; it only ever goes up
+  const half = name === 'twin1' ? 1.19 : name === 'twin2' ? 1.41 : 0; if (half) name = 'twin';      // Twin's halves: the same sound, higher as they get smaller
+  name = SAME[name] || name; if (name in TAKES) { const n = TAKES[name]; if (n) { turn[name] = ((turn[name] ?? Math.random() * n | 0) + 1 + (Math.random() * (n - 1) | 0)) % n; name += turn[name]; o = { ...o, rate: 2 ** ((Math.random() - .5) / 8) }; } }
+  if (FLIES.includes(name)) o = { ...o, rate: (half || 1) * 2 ** ((Math.random() - .5) / 6) };      // a little higher or lower each time
+  const bank = name === 'nova' ? 'nova' : name in CUTS.ui ? 'ui' : name in CUTS.core ? 'core' : name in CUTS.garden ? 'garden' : null; if (!bank) return;
+  if (ready[bank] && ctx.state === 'running') { start(bank, name, o); return; } const asked = performance.now();
+  load(bank).then(async b => { if (!b) return; if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => {}), new Promise(k => setTimeout(k, 450))]); if (!off && ctx.state === 'running' && performance.now() - asked < 500) start(bank, name, o); });
+}
+// Popping a whole bunch: quieter, so a dozen at once stays clear
+export const inBunch = (name, o) => sound(name, { ...o, vol: name === 'nova' ? .9 : .5 });
+if (has) {
+  const first = () => { removeEventListener('pointermove', first); removeEventListener('pointerdown', first, true); if (!off) wanted.forEach(load); };
+  addEventListener('pointermove', first, { passive: true }); addEventListener('pointerdown', first, { passive: true, capture: true });
+  for (const k of ['pointerdown', 'pointerup', 'keydown']) addEventListener(k, wake, { passive: true, capture: true });
+  document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) setTimeout(() => { if (document.hidden) ctx.suspend(); }, 700); else if (!off) ctx.resume().catch(() => {}); });
+}
+// The speaker button, on every page: opens a small slider with a mute button beside it. Both choices are remembered
+export function volume(b) {
+  if (!b) return; const pop = document.createElement('div'), icon = b.innerHTML; pop.id = 'volume'; pop.setAttribute('role', 'group'); pop.setAttribute('aria-label', 'Volume');
+  pop.innerHTML = `<button type="button">${icon}</button><input type="range" min="0" max="100" step="1" aria-label="Volume">`; document.body.append(pop); const [mute, bar] = pop.children;
+  const keep = () => { try { localStorage.setItem('sound', off ? 'off' : 'on'); localStorage.setItem('volume', level.toFixed(2)); } catch {} };
+  const show = () => { const v = off ? 0 : level, n = v === 0 ? 'none' : v < .5 ? 'low' : 'high'; bar.value = Math.round(v * 100); bar.style.setProperty('--v', v * 100 + '%'); for (const x of [b, mute]) x.dataset.level = n; mute.setAttribute('aria-label', off ? 'Turn sound on' : 'Turn sound off'); mute.title = off ? 'Sound off' : 'Sound on'; };
+  const apply = () => { if (master) master.gain.setTargetAtTime(loud(), ctx.currentTime, .02); if (!off) { wake(); wanted.forEach(load); } else if (ctx) ctx.suspend(); show(); keep(); };
+  const open = on => { pop.classList.toggle('on', on); b.setAttribute('aria-expanded', on); };
+  b.addEventListener('click', () => { const on = !pop.classList.contains('on'); sound('tap'); open(on); });
+  mute.addEventListener('click', () => { off = !off; if (!off && level < .05) level = .5; apply(); if (!off) sound('soundOn'); });
+  let before = level; bar.addEventListener('pointerdown', () => { before = level; });                         // slid down to nothing: unmuting goes back to where it was
+  bar.addEventListener('input', () => { const v = bar.value / 100; off = v === 0; level = v || before; apply(); });
+  bar.addEventListener('change', () => { if (!off) sound('link'); });                                      // let go: hear the new level
+  addEventListener('pointerdown', e => { if (!pop.contains(e.target) && !b.contains(e.target)) open(false); }); addEventListener('keydown', e => { if (e.key === 'Escape') open(false); });
+  show(); open(false);
+}
+// Links that leave the page wait a blink so that their sound is heard
+export function soundLink(a, name = 'link') {
+  if (a) a.addEventListener('click', e => { sound(name); if (off || !AC || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === '_blank') return; e.preventDefault(); setTimeout(() => { location.href = a.href; }, 130); });
+}

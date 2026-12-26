@@ -3,7 +3,7 @@ import SHARDS from './iconotypes-shards.json';
 import MEAN from './mean.json';
 import ATLAS from './species.json';
 import LOG from './log.json';
-import { sound, inBunch, gardenSounds, volume, soundLink } from './sound.js';
+import { sound, inBunch, gardenSounds, volume, soundLink } from './iconotypes-sound.js';
 
 // Twelve types, seven butterflies in each. The type decides what a butterfly does; the species decides how it looks.
 // speck = trail, edge light and name colour, n = how many of the type fly at once on a computer, glow = [colour, strength]
@@ -403,7 +403,7 @@ async function start() {
     crystal: { after: 1.5, petal: [.34, .72, 1, .52], shape: SAPLINGS, tall: [.12, .165] }, mist: { after: 4.8, petal: [1, .8, .5, .42], shape: 'clock', tall: [.19, .26], pace: .42 },
   };
   const KEY = 'iconotypes'; let caught = {}; try { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); for (const s of ALL) if (o[s.key] > 0) caught[s.key] = o[s.key] | 0; } catch {}      // { species: how many times }, kept for future visits
-  const have = () => ALL.filter(s => caught[s.key]).length, unlocked = () => common.every(k => BY[k].some(s => caught[s.key]));
+  const have = () => ALL.filter(s => caught[s.key]).length;
   let freeing = false; const flock = [], fx = [], names = Object.keys(KINDS), common = names.filter(k => k !== 'nova');
   // Which species comes next: usually one that has not been caught yet, and never one that is already here if that can be helped
   const pick = a => a[Math.random() * a.length | 0];
@@ -415,7 +415,7 @@ async function start() {
   // Everyone arrives from the left or right edge: a trickle when the page opens, then one for each that is popped
   function arrive(b) {
     const right = Math.random() < .5; b.size = base() * b.depth; b.x = b.px = right ? VW + b.size : -b.size; b.y = b.py = R(.12, .72) * VH;
-    b.dir = (right ? Math.PI : 0) + R(-.45, .45); b.turn = 0; b.speed = 110; b.fade = 1; b.act = -1; b.lit = b.warm = b.owed = b.ice = 0; b.visit = b.kind === 'nova' ? NOVA_STAY : R(30, 65); b.free = false; b.leave = 0; b.rush = false; b.near = b.chase = false; b.net = null; b.tuck = 0; b.ease = 1; b.ease = 1;
+    b.dir = (right ? Math.PI : 0) + R(-.45, .45); b.turn = 0; b.speed = 110; b.fade = 1; b.act = -1; b.lit = b.warm = b.owed = b.ice = 0; b.visit = b.kind === 'nova' ? Infinity : R(30, 65); b.free = false; b.leave = 0; b.rush = false; b.near = b.chase = false; b.net = null; b.tuck = 0; b.ease = 1; b.ease = 1;
   }
   [...flock].sort(() => Math.random() - .5).forEach((b, i) => { b.wait = 1 + i * (small ? .75 : .42) + R(0, .5); });
   flock.sort((a, b) => a.depth - b.depth);                          // small (far) ones behind
@@ -505,7 +505,7 @@ async function start() {
   function pop(b) {                                                 // the effect stays behind; the butterfly itself is gone, and a new one is on its way
     if (b.kind === 'twin') { split(b);
     } else fx.push({ ...b, act: 0, seedling: false, land: b.kind === 'crystal' ? room(clamp(b.px + Math.cos(b.dir) * b.speed / 3.5, 30, VW - 30)) : undefined });
-    b.fade = 0; b.wait = b.kind === 'nova' ? NOVA_GAP() : R(3, 6); b.sp = choose(b.kind, b.sp);
+    b.fade = 0; if (b.kind === 'nova') { b.wait = 1e9; b.done = true; return; } b.wait = R(3, 6); b.sp = choose(b.kind, b.sp);
     if (b.kind === 'frost') { if (chills.length > 5) chills.shift(); chills.push({ x: b.px, t: -.35 }); }      // the plants below freeze for about ten seconds
     if (b.kind === 'frost') for (const o of flock) if (o !== b && o.fade > .5 && Math.hypot(o.px - b.px, o.py - b.py) < Math.min(VW, VH) * .27) o.ice = R(3.6, 4.6);
   }
@@ -576,13 +576,13 @@ async function start() {
 
   // ---------- Finding them ----------
   const $ = id => document.getElementById(id), rgb = k => `rgb(${KINDS[k].speck.map(v => v * 255 | 0)})`; let toastT = 0;
-  // Nova only visits once at least one of every other type is caught, for about 25 seconds, then it flies off. It comes more often while there are still some to find
-  const NOVA_GAP = () => BY.nova.every(s => caught[s.key]) ? R(240, 480) : R(90, 180), NOVA_STAY = 25;
-  function rare(soon) {
-    const all = have() === TOTAL; if (all && !$('net').classList.contains('on')) { $('net').classList.add('on'); if (soon) setTimeout(() => sound('unlock'), 900); }      // the net is the reward for all of them
-    if (unlocked() && !flock.some(b => b.kind === 'nova')) { const n = hatch('nova', true); n.wait = soon ? R(40, 80) : R(60, 150); flock.push(n); }
-  }
-  rare();
+  // Nova has no timer: every catch has a 1 in 30 chance of bringing one, and the 60th catch without one always does. One at a time, and it stays until it is clicked, even if the page is reloaded
+  const LUCK = 'iconotypes-nova', ODDS = 1 / 30, SURE = 60; let dry = 0, guest = null; try { const o = JSON.parse(localStorage.getItem(LUCK) || '{}'); dry = o.dry | 0; guest = BY.nova.find(s => s.key === o.here) || null; } catch {}
+  const keepLuck = () => { try { localStorage.setItem(LUCK, JSON.stringify({ dry, here: guest && guest.key })); } catch {} };
+  function bring(wait) { const n = hatch('nova', true); if (guest) { n.sp = guest; fetchWing(guest); } else guest = n.sp; n.wait = wait; flock.push(n); keepLuck(); }
+  function roll(sp) { if (sp.kind === 'nova') { guest = null; dry = 0; } else if (!guest && (++dry >= SURE || Math.random() < ODDS)) { dry = 0; bring(R(1.5, 4)); } keepLuck(); }
+  function rare(soon) { if (have() === TOTAL && !$('net').classList.contains('on')) { $('net').classList.add('on'); if (soon) setTimeout(() => sound('unlock'), 900); } }      // the net is the reward for all of them
+  rare(); if (guest) bring(R(3, 7));
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(caught)); } catch {} };
 
   // ---------- The gallery: every species on its own plate, dark until it is caught ----------
@@ -591,7 +591,7 @@ async function start() {
   function buildAtlas() {
     if (built2) return; built2 = true;
     for (const k of names) {
-      const s = el('section'), h = el('h3'), title = el('span'), n = el('span', 'num'), g = el('div', 'grid'); s.style.setProperty('--c', rgb(k)); h.append(title, n); s.append(h, g); heads[k] = [title, n]; $('plates').append(s);
+      const s = el('section'), h = el('h3'), title = el('span'), n = el('span', 'num'), g = el('div', 'grid'); s.style.setProperty('--c', rgb(k)); h.append(title, n); if (k === 'nova') h.append(el('span', 'num odds', '1/100 chance')); s.append(h, g); heads[k] = [title, n]; $('plates').append(s);
       for (const sp of BY[k]) { const c = el('figure'), im = el('img'), cap = el('figcaption'), parts = [el('b'), el('i')]; im.loading = 'lazy'; im.decoding = 'async'; im.width = im.height = 256; im.alt = ''; im.src = WING(sp.key); cap.append(...parts); c.append(im, cap); g.append(c); cells[sp.key] = [c, im, parts]; c.addEventListener('click', () => { if (caught[sp.key]) { sound('tap'); turnTo(sp); } }); c.addEventListener('pointerenter', () => { if (caught[sp.key]) fetchPage(sp); }); c.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && caught[sp.key]) { e.preventDefault(); sound('tap'); turnTo(sp); } }); }
     }
     for (const sp of ALL) { const li = el('li'), a = el('a', '', sp.name); a.href = 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(sp.file.replace(/ /g, '_')); a.target = '_blank'; a.rel = 'noopener'; li.append(a, `: ${sp.by}, ${sp.licence}${sp.tinted ? ', recoloured' : ''}`); $('credits').append(li); }
@@ -624,7 +624,7 @@ async function start() {
   // Set them free: the garden empties, every butterfly that was caught rises from the flowers one after another and flutters away, then the usual ones come back
   function setFree() {
     const go = ALL.filter(s => caught[s.key]).map(s => [Math.random(), s]).sort((a, b) => a[0] - b[0]).map(v => v[1]), gap = Math.min(.16, 2 / go.length); let from = Math.random();
-    caught = {}; save(); $('net').classList.remove('on'); toggleNet(false); fx.length = 0; freeing = true;
+    caught = {}; save(); guest = null; dry = 0; keepLuck(); $('net').classList.remove('on'); toggleNet(false); fx.length = 0; freeing = true;
     for (let i = flock.length; i--;) { const b = flock[i]; if (b.kind === 'nova' || b.guest) flock.splice(i, 1); else { b.fade = 0; b.wait = 1; b.leave = b.lit = b.warm = b.ice = 0; b.act = -1; b.rush = b.free = false; } }
     go.forEach((s, i) => { const b = hatch(s.kind, true); b.sp = s; fetchWing(s); b.guest = true; from = (from + .382 + R(-.08, .08)) % 1; b.from = .08 + .84 * from; b.tilt = (b.from - .5) * .3 + R(-.3, .3); b.wait = .4 + i * gap; flock.push(b); });
     hush(); tally(); atlas(false); sound('clear');
@@ -642,7 +642,7 @@ async function start() {
   addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (reading) { shutPage(); return; } if ($('release').classList.contains('on')) { asking(false); return; } if (open) { sound('close'); atlas(false); return; } toggleNet(false); sure(false); });
   addEventListener('pointerdown', e => { if (!e.target.closest('#sure, #clear')) sure(false); if (!e.target.closest('#release, #free')) asking(false); });
   function found(sp) {                                              // first time only: "You found Paper kite" at the top, the tally at the bottom
-    caught[sp.key] = (caught[sp.key] || 0) + 1; save(); if (caught[sp.key] > 1) return;
+    caught[sp.key] = (caught[sp.key] || 0) + 1; save(); roll(sp); if (caught[sp.key] > 1) return;
     rare(true); tally(); const pops = [$('you'), $('found')];
     $('kind').textContent = sp.name; $('kind').style.color = rgb(sp.kind); $('found').textContent = `${have()}/${TOTAL} butterflies found`;
     pops.forEach(p => p.classList.add('on')); clearTimeout(toastT); toastT = setTimeout(() => pops.forEach(p => p.classList.remove('on')), 4200);
@@ -708,7 +708,7 @@ async function start() {
       // Nobody stays for good. When its time is up a butterfly keeps wandering as before, but the edges stop turning it back, so sooner or later it strays off and a different species of its type comes in
       if (!b.guest && !b.net && b.act < 0 && b.ice <= 0) b.visit -= dt * (b.kind !== 'nova' && caught[b.sp.key] ? 1.5 : 1); b.free = b.visit <= 0 && b.act < 0 && !b.net && !b.guest;
       if (b.guest && (b.y < -b.size || b.x < -b.size || b.x > VW + b.size)) { b.done = true; return; }
-      if ((b.leave || b.free) && (b.x < -b.size || b.x > VW + b.size || b.y < -b.size)) { b.fade = 0; b.wait = b.kind === 'nova' ? NOVA_GAP() : R(1.5, 5); b.done = b.kind === 'nova' && !unlocked(); b.sp = choose(b.kind, b.sp); return; }
+      if ((b.leave || b.free) && (b.x < -b.size || b.x > VW + b.size || b.y < -b.size)) { b.fade = 0; if (b.kind === 'nova') { b.wait = R(4, 12); return; } b.wait = R(1.5, 5); b.sp = choose(b.kind, b.sp); return; }
       if (b.ice > 0) b.ice -= dt;
       b.phase += dt * (9 + 3.5 * Math.sin(b.T * .8 + b.wob) + (b.near ? 2.5 : 0) + (b.guest ? 7 : 0)) * (reduced ? .4 : 1) * (b.ice > 0 ? 0 : 1);
       b.px = b.x; b.py = b.y - Math.sin(b.phase - .8) * b.size * .06; b.head = -b.dir - Math.PI / 2; b.a = .42 + .62 * Math.sin(b.phase);

@@ -92,8 +92,8 @@
     #entry { display: flex; flex-direction: column; padding: 56px 56px 48px; margin: 3px 0; background: linear-gradient(270deg, transparent 88%, rgba(42, 28, 12, .1)); } #name { margin-right: 24px; font-weight: 400; font-size: 40px; line-height: 44px; letter-spacing: -.01em; text-wrap: balance; } #latin { font-style: italic; font-size: 19px; line-height: 28px; color: #5f503a; }
     #fact { margin: 28px 0 32px; font-size: 23px; line-height: 32px; text-wrap: pretty; } #card dl { display: grid; gap: 16px; margin-top: auto; } #card dl div { display: grid; grid-template-columns: 112px minmax(0, 1fr); font-size: 16.5px; line-height: 24px; } #card dt { color: #66563f; } #card dd { text-wrap: pretty; }
     #times { margin-top: 24px; font-size: 15px; line-height: 20px; color: #66563f; } #atlas #done { position: absolute; z-index: 1; top: 18px; right: 18px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; color: #66563f; } #atlas #done:hover, #atlas #done:focus-visible { color: #2a2118; background: rgba(66, 44, 18, .12); } #done svg { width: 18px; height: 18px; }
-    #atlas details { padding: 0 var(--pad) calc(var(--pad) + 20px); max-width: 1720px; margin: 0 auto; font-size: 12.5px; line-height: 1.6; color: var(--muted); user-select: text; -webkit-user-select: text; } summary { cursor: pointer; width: max-content; } summary:hover, summary:focus-visible, #credits a:hover, #credits a:focus-visible { color: var(--fg); outline: none; }
-    details p { margin: 12px 0; } #credits { list-style: none; columns: 3 300px; column-gap: 30px; } #credits li { break-inside: avoid; padding: 2px 0; overflow-wrap: anywhere; } #credits a { text-decoration: underline; text-underline-offset: 2px; text-decoration-color: rgba(220, 234, 255, .3); }
+    #atlas details { padding: 0 var(--pad) calc(var(--pad) + 20px); max-width: 1720px; margin: 0 auto; font-size: 12.5px; line-height: 1.6; color: var(--muted); user-select: text; -webkit-user-select: text; } summary { cursor: pointer; width: max-content; } summary:hover, summary:focus-visible, #credit a:hover, #credit a:focus-visible { color: var(--fg); outline: none; }
+    details p { margin: 12px 0; } #credits { list-style: none; columns: 3 300px; column-gap: 30px; } #credits li { break-inside: avoid; padding: 2px 0; overflow-wrap: anywhere; } #credit a { text-decoration: underline; text-underline-offset: 2px; text-decoration-color: rgba(220, 234, 255, .3); }
     @media (max-width: 1080px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
     @media (max-width: 860px) { #log { padding: 12px; } #card { grid-template-columns: 1fr; width: min(480px, 100%); min-height: 0; } #plate { margin: 0; padding: 52px 28px 0; border: 0; background: none; --w: min(270px, calc(250px * var(--r, 1.4)), 72vw); } #wingspan { margin-top: 14px; } #entry { margin: 0; padding: 26px 30px 34px; background: none; } #name { margin: 0; font-size: 31px; line-height: 35px; } #latin { font-size: 18px; } #fact { margin: 16px 0 22px; font-size: 20px; line-height: 28px; } #card dl { gap: 12px; } #card dl div { grid-template-columns: 104px minmax(0, 1fr); font-size: 16px; line-height: 23px; } #times { margin-top: 18px; } #atlas #done { top: 10px; right: 10px; } }
     @media (max-width: 620px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 16px; } #atlas header { gap: 8px 12px; } #atlas h2 { display: none; } #atlas #free { padding: 9px 12px; } }
@@ -112,7 +112,7 @@
     #nogl { display: none; position: fixed; inset: 0; place-items: center; padding: var(--pad); text-align: center; line-height: 1.5; } .nogl #nogl { display: grid; } .nogl #count, .nogl #clear, .nogl #net, .nogl #sound { display: none; }
     @media (prefers-reduced-motion: reduce) { #atlas, #release, #log, #card, #plates img { transition-duration: .01s; transform: none; } .pop { --from: 0 !important; transition-duration: .2s; filter: none; } }
   </style>
-  <script type="module" src="iconotypes.js?v=300328a2"></script>
+  <script type="module" src="iconotypes.js?v=840412c7"></script>
 </head>
 <body>
   <canvas id="garden" role="img" aria-label="Butterflies flying over a dark garden. Click one to see what it does"></canvas>
@@ -134,7 +134,7 @@
       <div id="release" role="group" aria-label="Free the butterflies?" inert><button id="keep" type="button">Cancel</button><button id="erase" type="button">Delete progress</button></div>
     </header>
     <div id="plates"></div>
-    <details id="credit"><summary>Photo credits</summary><p>Photos from Wikimedia Commons, cut out and straightened for this garden. The changed pictures are shared under the same licences.</p><ul id="credits"></ul></details>
+    <details id="credit"><summary>Credits</summary><p>Photos from Wikimedia Commons, cut out and straightened for this garden. The changed pictures are shared under the same licences.</p><p>Crystal’s glass smash is from a recording by <a href="https://freesound.org/people/cmusounddesign/sounds/71947/" target="_blank" rel="noopener">cmusounddesign</a>, <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>, shortened.</p><ul id="credits"></ul></details>
     <div id="log" inert><article id="card" role="dialog" aria-modal="true" aria-labelledby="name">
       <button id="done" type="button" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
       <div id="plate"><img id="shot" alt=""><p id="wingspan" aria-label="Wingspan"><span></span></p><p id="recolour">Picture recoloured</p></div>
