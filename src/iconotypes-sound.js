@@ -8,28 +8,29 @@ const SCALE = [57, 59, 62, 64, 66, 69, 71, 74, 76, 78, 81, 83, 86, 88, 90, 93, 9
 const has = typeof window !== 'undefined', AC = has && (window.AudioContext || window.webkitAudioContext), OAC = has && (window.OfflineAudioContext || window.webkitOfflineAudioContext);
 let ctx = null, out = null, master = null, off = false, level = .5, wanted = ['core']; const banks = {}, ready = {}, last = {};
 try { off = localStorage.getItem('sound') === 'off'; const v = parseFloat(localStorage.getItem('volume')); if (v >= 0 && v <= 1) level = v; } catch {}
-const loud = () => level ** 1.32;                                 // slider to loudness: halfway is the normal, soft level
+const loud = (v = level) => v ** 1.32;                                 // slider to loudness: halfway is the normal, soft level
 const load = n => banks[n] || (banks[n] = AC && OAC ? fetch(FILES[n]).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => new Promise((yes, no) => new OAC(1, 1, 32000).decodeAudioData(b, yes, no))).then(b => ready[n] = b).catch(() => null) : Promise.resolve(null));
 export const gardenSounds = () => { wanted = ['core', 'garden', 'ui', 'nova']; };
 const active = () => !navigator.userActivation || navigator.userActivation.hasBeenActive;      // browsers only allow sound after a click or key press
 function wake() {
-  if (off || !AC || !active()) return;
-  if (!ctx) { try { ctx = new AC(); } catch { return; } out = ctx.createGain(); out.gain.value = .9; const c = ctx.createDynamicsCompressor(); c.threshold.value = -12; c.knee.value = 12; c.ratio.value = 4; c.attack.value = .006; c.release.value = .3; master = ctx.createGain(); master.gain.value = loud(); out.connect(c); c.connect(master); master.connect(ctx.destination); }      // only leans in when a lot is happening at once
+  if (silent() || !AC || !active()) return;
+  if (!ctx) { try { ctx = new AC(); } catch { return; } out = ctx.createGain(); out.gain.value = .9; const c = ctx.createDynamicsCompressor(); c.threshold.value = -12; c.knee.value = 12; c.ratio.value = 4; c.attack.value = .006; c.release.value = .3; master = ctx.createGain(); master.gain.value = off ? 0 : loud(); out.connect(c); c.connect(master); master.connect(ctx.destination); musicOut = ctx.createGain(); musicOut.gain.value = loud(musicLevel); musicOut.connect(ctx.destination); }      // only leans in when a lot is happening at once
   if (ctx.state !== 'running') ctx.resume().catch(() => {});
   tick();
 }
 // Background music: one song at random, two minutes of quiet, then another, for as long as the page is open. The songs are the files named in music/tracks.json, each with a volume that evens them out (1 = as recorded)
 const MUSIC = '/projects/iconotypes/music/', GAP = 120, SOFT = .4;      // seconds between songs, and how loud next to the other sounds
-let songs = [], tune = null, bed = null, song = null, before = '', nextAt = 0, timer = 0, music = true, found = () => {};
-try { music = localStorage.getItem('music') !== 'off'; } catch {}
+let songs = [], tune = null, bed = null, song = null, before = '', nextAt = 0, timer = 0, musicOut = null, music = !off, musicLevel = level, found = () => {};
+try { const on = localStorage.getItem('music'), v = parseFloat(localStorage.getItem('musicVolume')); if (on) music = on !== 'off'; if (v >= 0 && v <= 1) musicLevel = v; } catch {}      // until the music has been set, it follows the main volume
+const silent = () => off && !(music && songs.length);                // nothing at all to play
 export const backgroundMusic = () => fetch(MUSIC + 'tracks.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : []).then(list => { songs = list.map(s => typeof s === 'string' ? { song: s, volume: 1 } : s); if (songs.length) { found(); tick(); } }).catch(() => {});
 function tick() {                                                  // called whenever something changes: plays, pauses or waits as needed
   clearTimeout(timer); if (!ctx || !songs.length) return;
-  if (off || !music || document.hidden) { if (tune) tune.pause(); return; }
+  if (!music || document.hidden) { if (tune) tune.pause(); return; }
   if (song) { if (tune.paused) tune.play().catch(() => {}); return; }                                      // carry on where it stopped
   const wait = nextAt - Date.now(); if (wait > 0) { timer = setTimeout(tick, wait); return; }
   if (!tune) {
-    tune = new Audio(); bed = ctx.createGain(); ctx.createMediaElementSource(tune).connect(bed); bed.connect(master);
+    tune = new Audio(); bed = ctx.createGain(); ctx.createMediaElementSource(tune).connect(bed); bed.connect(musicOut);
     tune.addEventListener('ended', () => { song = null; nextAt = Date.now() + GAP * 1000; tick(); });
     tune.addEventListener('error', () => { songs = songs.filter(s => s !== song); song = null; tick(); });      // missing file: try another
   }
@@ -57,25 +58,36 @@ if (has) {
   const first = () => { removeEventListener('pointermove', first); removeEventListener('pointerdown', first, true); if (!off) wanted.forEach(load); };
   addEventListener('pointermove', first, { passive: true }); addEventListener('pointerdown', first, { passive: true, capture: true });
   for (const k of ['pointerdown', 'pointerup', 'keydown']) addEventListener(k, wake, { passive: true, capture: true });
-  document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) setTimeout(() => { if (document.hidden) { ctx.suspend(); tick(); } }, 700); else { if (!off) ctx.resume().catch(() => {}); tick(); } });
+  document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) setTimeout(() => { if (document.hidden) { ctx.suspend(); tick(); } }, 700); else { if (!silent()) ctx.resume().catch(() => {}); tick(); } });
 }
-// The speaker button, on every page: opens a small slider with a mute button beside it. Both choices are remembered
+// The speaker button: opens two sliders, one for the music and one for the sound effects, each with its own mute button. All of it is remembered; the effects one is shared with the homepage
+const NOTE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 17.500V6l10-2v11.500"/><circle cx="6.500" cy="17.500" r="2.500"/><circle cx="16.500" cy="15.500" r="2.500"/><path class="no" d="M4 4l16 16"/></svg>';
 export function volume(b) {
-  if (!b) return; const pop = document.createElement('div'), icon = b.innerHTML; pop.id = 'volume'; pop.setAttribute('role', 'group'); pop.setAttribute('aria-label', 'Volume');
-  pop.innerHTML = `<button type="button">${icon}</button><input type="range" min="0" max="100" step="1" aria-label="Volume"><button type="button" class="tune" aria-label="Music" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 17.500V6l10-2v11.500"/><circle cx="6.500" cy="17.500" r="2.500"/><circle cx="16.500" cy="15.500" r="2.500"/><path class="no" d="M4 4l16 16"/></svg></button>`; document.body.append(pop); const [mute, bar, tuneB] = pop.children;
-  const keep = () => { try { localStorage.setItem('sound', off ? 'off' : 'on'); localStorage.setItem('volume', level.toFixed(2)); } catch {} };
-  const show = () => { const v = off ? 0 : level, n = v === 0 ? 'none' : v < .5 ? 'low' : 'high'; bar.value = Math.round(v * 100); bar.style.setProperty('--v', v * 100 + '%'); for (const x of [b, mute]) x.dataset.level = n; mute.setAttribute('aria-label', off ? 'Turn sound on' : 'Turn sound off'); mute.title = off ? 'Sound off' : 'Sound on'; };
-  const apply = () => { if (master) master.gain.setTargetAtTime(loud(), ctx.currentTime, .02); if (!off) { wake(); wanted.forEach(load); } else if (ctx) { ctx.suspend(); tick(); } show(); keep(); };
+  if (!b) return; const pop = document.createElement('div'); pop.id = 'volume'; pop.setAttribute('role', 'group'); pop.setAttribute('aria-label', 'Volume');
+  const line = (icon, name, label) => `<div class="line"><button type="button">${icon}</button><span aria-hidden="true">${name}</span><input type="range" min="0" max="100" step="1" aria-label="${label}"></div>`;
+  pop.innerHTML = line(NOTE, 'Music', 'Music volume') + line(b.innerHTML, 'Effects', 'Sound effects volume'); document.body.append(pop); const [tunes, effects] = pop.children; tunes.hidden = true;
+  const heard = v => v === 0 ? 'none' : v < .5 ? 'low' : 'high';
+  const show = () => {
+    const m = music ? musicLevel : 0, e = off ? 0 : level; b.dataset.level = heard(Math.max(e, tunes.hidden ? 0 : m));
+    for (const [row, v, what] of [[tunes, m, 'music'], [effects, e, 'sound effects']]) { const [mute, , bar] = row.children; bar.value = Math.round(v * 100); bar.style.setProperty('--v', v * 100 + '%'); mute.dataset.level = heard(v); mute.title = `Turn ${what} ${v ? 'off' : 'on'}`; mute.setAttribute('aria-label', mute.title); }
+  };
+  const set = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+  const apply = () => {
+    if (ctx) { master.gain.setTargetAtTime(off ? 0 : loud(), ctx.currentTime, .02); musicOut.gain.setTargetAtTime(loud(musicLevel), ctx.currentTime, .02); }
+    if (silent()) { if (ctx) ctx.suspend(); tick(); } else wake(); if (!off) wanted.forEach(load); show();
+  };
+  const effectsTo = (on, v) => { off = !on; level = v; set('sound', on ? 'on' : 'off'); set('volume', v.toFixed(2)); apply(); }, musicTo = (on, v) => { music = on; musicLevel = v; set('music', on ? 'on' : 'off'); set('musicVolume', v.toFixed(2)); apply(); };
+  const wire = (row, now, to, after) => {
+    const [mute, , bar] = row.children; let before = .5; bar.addEventListener('pointerdown', () => { before = now()[1]; });                         // slid down to nothing: unmuting goes back to where it was
+    mute.addEventListener('click', () => { const [on, v] = now(); to(!on, !on && v < .05 ? .5 : v); after(true); });
+    bar.addEventListener('input', () => { const v = bar.value / 100; to(v > 0, v || before); }); bar.addEventListener('change', () => after(false));
+  };
+  wire(effects, () => [!off, level], effectsTo, pressed => sound(pressed ? 'soundOn' : 'link'));                                      // let go: hear the new level
+  wire(tunes, () => [music, musicLevel], musicTo, pressed => { if (pressed) sound('tap'); });
   const open = on => { pop.classList.toggle('on', on); b.setAttribute('aria-expanded', on); };
   b.addEventListener('click', () => { const on = !pop.classList.contains('on'); sound('tap'); open(on); });
-  mute.addEventListener('click', () => { off = !off; if (!off && level < .05) level = .5; apply(); if (!off) sound('soundOn'); });
-  let before = level; bar.addEventListener('pointerdown', () => { before = level; });                         // slid down to nothing: unmuting goes back to where it was
-  bar.addEventListener('input', () => { const v = bar.value / 100; off = v === 0; level = v || before; apply(); });
-  bar.addEventListener('change', () => { if (!off) sound('link'); });                                      // let go: hear the new level
   addEventListener('pointerdown', e => { if (!pop.contains(e.target) && !b.contains(e.target)) open(false); }); addEventListener('keydown', e => { if (e.key === 'Escape') open(false); });
-  const note = () => { tuneB.dataset.level = music ? 'high' : 'none'; tuneB.setAttribute('aria-pressed', music); tuneB.title = music ? 'Music on' : 'Music off'; }; note();
-  tuneB.addEventListener('click', () => { music = !music; try { localStorage.setItem('music', music ? 'on' : 'off'); } catch {} note(); sound('tap'); tick(); });
-  found = () => { tuneB.hidden = false; }; if (songs.length) found();                                     // the music button only shows when there is music
+  found = () => { tunes.hidden = false; show(); }; if (songs.length) found();                                     // the music slider only shows when there is music
   show(); open(false);
 }
 // Links that leave the page wait a blink so that their sound is heard
