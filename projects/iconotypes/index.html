@@ -69,7 +69,7 @@
     body #you { top: 33vh; } @media (max-width: 899px) { body #you { top: 40vh; } }      /* between the cages */
     /* Achievements: the sky over the garden */
     #panel { position: fixed; inset: 0; z-index: 4; cursor: pointer; background: linear-gradient(rgba(3, 5, 10, .96), rgba(3, 5, 10, .95) 64%, rgba(3, 5, 10, .36)); opacity: 0; visibility: hidden; transition: opacity .45s, visibility 0s .45s; } #panel.on { opacity: 1; visibility: visible; transition-delay: 0s; } #feats[aria-expanded="true"] { z-index: 5; background: none; }
-    #panel canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; } #panel button { position: absolute; padding: 0; border: 0; border-radius: 50%; background: none; cursor: default; outline: none; -webkit-tap-highlight-color: transparent; }
+    #panel canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; } #panel button { position: absolute; pointer-events: none; padding: 0; border: 0; border-radius: 50%; background: none; cursor: default; outline: none; -webkit-tap-highlight-color: transparent; }
     .sign { position: absolute; transform: translateX(-50%); font-size: 12.5px; line-height: 16px; color: var(--c); pointer-events: none; transition: opacity .15s; } .sign.no { color: rgba(170, 185, 215, .5); } .sign.off { opacity: 0; }
     #tip { position: absolute; z-index: 2; display: grid; justify-items: center; width: max-content; max-width: 236px; padding: 14px 26px 16px; text-align: center; font-size: 13px; line-height: 18px; pointer-events: none; opacity: 0; transition: opacity .15s; background: radial-gradient(closest-side, rgba(3, 5, 10, .96) 55%, rgba(3, 5, 10, 0)); } #tip.on { opacity: 1; } #tip b { font-weight: 500; font-size: 15px; line-height: 20px; color: var(--c); } #tip span { font-weight: 400; color: #dde6f7; text-wrap: balance; } #tip i { font-style: normal; font-weight: 400; color: #93a0b8; }
     #earned { position: fixed; z-index: 3; right: calc(var(--pad) - 4px); bottom: calc(var(--pad) + 26px); display: flex; align-items: center; gap: 10px; padding: 0 0 0 40px; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .5s, visibility 0s .5s; background: radial-gradient(closest-side, rgba(3, 5, 10, .9) 40%, rgba(3, 5, 10, 0)); } #earned.on { opacity: 1; visibility: visible; transition-delay: 0s; } #earned canvas { width: 72px; height: 72px; } #earned div { display: grid; padding-right: 16px; font-size: 13px; line-height: 18px; } #earned b { font-weight: 500; font-size: 15px; line-height: 21px; color: #fff; } #earned span { font-weight: 400; color: #a8b4ca; }
@@ -123,7 +123,7 @@
     #nogl { display: none; position: fixed; inset: 0; place-items: center; padding: var(--pad); text-align: center; line-height: 1.5; } .nogl #nogl { display: grid; } .nogl #count, .nogl #clear, .nogl #net, .nogl #sound { display: none; }
     @media (prefers-reduced-motion: reduce) { #panel, #earned, #atlas, #release, #log, #card, #plates img { transition-duration: .01s; transform: none; } .pop { --from: 0 !important; transition-duration: .2s; filter: none; } }
   </style>
-  <script type="module" src="iconotypes.js?v=37a09e68"></script>
+  <script type="module" src="iconotypes.js?v=4a89f496"></script>
 </head>
 <body>
   <canvas id="garden" role="img" aria-label="Butterflies flying over a dark garden. Click one to see what it does"></canvas>

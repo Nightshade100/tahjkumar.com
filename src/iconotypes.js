@@ -414,11 +414,12 @@ async function start() {
   const KEY = 'iconotypes'; let caught = {}; try { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); for (const s of ALL) if (o[s.key] > 0) caught[s.key] = o[s.key] | 0; } catch {}      // { species: how many times }, kept for future visits
   const have = () => ALL.filter(s => caught[s.key]).length;
   let freeing = false; const flock = [], fx = [], names = Object.keys(KINDS), common = names.filter(k => k !== 'nova');
-  // Who comes next is completely random: any of the 77, so several of a type (or even of a species) can be about at once. The one exception: catch two or more of a type lately (in the last six catches) and one arrival in three is a species of it that isn't about, those not in the gallery first
+  // Who comes next is random: any of the 77 that isn't about already, so several of a type can be out at once but never two of a species. The one exception: catch two or more of a type lately (in the last six catches) and one arrival in three is a species of it that isn't about, those not in the gallery first
   const pick = a => a[Math.random() * a.length | 0], USUAL = ALL.filter(s => s.kind !== 'nova'); const recent = [];
-  function missing() { const count = k => recent.filter(q => q === k).length, k = common.reduce((a, b) => count(b) > count(a) ? b : a); if (count(k) < 2) return []; const here = new Set(flock.map(b => b.sp)), gone = BY[k].filter(s => !here.has(s)), fresh = gone.filter(s => !caught[s.key]); return fresh.length ? fresh : gone; }
-  function any() { const m = missing(), sp = pick(m.length && Math.random() < 1 / 3 ? m : USUAL); fetchWing(sp); return sp; }
-  function choose(kind) { const here = new Set(flock.map(b => b.sp)), free = BY[kind].filter(s => !here.has(s)), fresh = free.filter(s => !caught[s.key]), sp = pick(fresh.length ? fresh : free.length ? free : BY[kind]); fetchWing(sp); return sp; }      // Nova: one not caught yet if possible
+  function missing() { const count = k => recent.filter(q => q === k).length, k = common.reduce((a, b) => count(b) > count(a) ? b : a); if (count(k) < 2) return []; const here = about(), gone = BY[k].filter(s => !here.has(s)), fresh = gone.filter(s => !caught[s.key]); return fresh.length ? fresh : gone; }
+  let caged = () => []; const about = () => new Set([...flock, ...caged()].map(b => b.sp));      // every species that is out or in a cage: no second one of any of them comes
+  function any() { const m = missing(), here = about(), free = USUAL.filter(s => !here.has(s)), sp = pick(m.length && Math.random() < 1 / 3 ? m : free.length ? free : USUAL); fetchWing(sp); return sp; }
+  function choose(kind) { const here = about(), free = BY[kind].filter(s => !here.has(s)), fresh = free.filter(s => !caught[s.key]), sp = pick(fresh.length ? fresh : free.length ? free : BY[kind]); fetchWing(sp); return sp; }      // Nova: one not caught yet if possible
   function restock(b, wait) { if (b.extra) { b.done = true; b.wait = 1e9; return; }       // let out of a cage: its place in the garden has long been filled
     b.sp = any(); b.kind = b.sp.kind; b.wait = wait; }
   const base = () => clamp(Math.min(VW, VH) * .056, 34, 66);
@@ -592,10 +593,10 @@ async function start() {
   // ---------- Finding them ----------
   const $ = id => document.getElementById(id), rgb = k => `rgb(${KINDS[k].speck.map(v => v * 255 | 0)})`; let toastT = 0;
   // Every catch has a 1 in 60 chance of bringing a Nova. There can be several, and each stays until it is popped, even if the page is reloaded
-  const LUCK = 'iconotypes-nova', ODDS = 1 / 60; let here = []; try { const o = JSON.parse(localStorage.getItem(LUCK) || '{}'); here = [].concat(o.here || []).filter(k => BY.nova.some(s => s.key === k)); } catch {}
+  const LUCK = 'iconotypes-nova', ODDS = 1 / 60; let here = []; try { const o = JSON.parse(localStorage.getItem(LUCK) || '{}'); here = [...new Set([].concat(o.here || []))].filter(k => BY.nova.some(s => s.key === k)); } catch {}
   const keepLuck = () => { try { localStorage.setItem(LUCK, JSON.stringify({ here })); } catch {} };
   function bring(wait, sp) { const n = hatch('nova', true, sp); if (sp) fetchWing(sp); else { here.push(n.sp.key); keepLuck(); } n.wait = wait; flock.push(n); }
-  function roll(sp) { if (sp.kind === 'nova') { const i = here.indexOf(sp.key); if (i >= 0) here.splice(i, 1); keepLuck(); } else if (Math.random() < ODDS) bring(R(1.5, 4)); }
+  function roll(sp) { if (sp.kind === 'nova') { const i = here.indexOf(sp.key); if (i >= 0) here.splice(i, 1); keepLuck(); } else if (Math.random() < ODDS && BY.nova.some(s => !about().has(s))) bring(R(1.5, 4)); }
   const rare = () => { net.full = have() === TOTAL; };              // the bigger net is the reward for all of them
   rare(); if (net.full) net.scale = 1; for (const k of here) bring(R(3, 7), BY.nova.find(s => s.key === k));
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(caught)); } catch {} };
@@ -638,7 +639,7 @@ async function start() {
   const asking = on => { $('release').classList.toggle('on', on); $('release').inert = !on; $('free').setAttribute('aria-expanded', on); };
   // Set them free: the garden empties, every butterfly that was caught rises from the flowers one after another and flutters away, then the usual ones come back
   function setFree() {
-    const go = ALL.filter(s => caught[s.key]).map(s => [Math.random(), s]).sort((a, b) => a[0] - b[0]).map(v => v[1]), gap = Math.min(.16, 2 / go.length); let from = Math.random();
+    const kept = new Set(caged().map(b => b.sp)), go = ALL.filter(s => caught[s.key] && !kept.has(s)).map(s => [Math.random(), s]).sort((a, b) => a[0] - b[0]).map(v => v[1]), gap = Math.min(.16, 2 / go.length); let from = Math.random();
     top('gallery', have()); top('same', most()); top('free', 1); caught = {}; save(); here = []; recent.length = 0; keepLuck(); check(true); rare(); toggleNet(false); fx.length = 0; freeing = true;
     for (let i = flock.length; i--;) { const b = flock[i]; if (b.kind === 'nova' || b.guest) flock.splice(i, 1); else { b.fade = 0; b.wait = 1; b.leave = b.lit = b.warm = b.ice = 0; b.act = -1; b.rush = b.free = false; } }
     go.forEach((s, i) => { const b = hatch(s.kind, true); b.sp = s; fetchWing(s); b.guest = true; from = (from + .382 + R(-.08, .08)) % 1; b.from = .08 + .84 * from; b.tilt = (b.from - .5) * .3 + R(-.3, .3); b.wait = .4 + i * gap; flock.push(b); }); openCages();
@@ -671,9 +672,8 @@ async function start() {
   const STEPS = { total: [100, 500, 1000, 5000], nova: [1, 5, 10], type: [10, 50, 100] };
   const MORE = [
     ['gallery', 'Collector', 'Catch all 84 species for a bigger net', 84, () => Math.max(have(), at('gallery')())],
-    ['rainbow', 'One of each', 'Pop all 11 types in one net, Nova not needed', 11, at('rainbow')],
-    ['haul', 'Full net', 'Pop 20 butterflies in one net', 20, at('haul')],
-    ['novas', 'Double Nova', 'Pop two Novas in one net', 2, at('novas')],
+    ['rainbow', 'One of each', 'Pop all 11 types in one go, Nova not needed', 11, at('rainbow')],
+    ['haul', 'Full net', 'Pop 20 butterflies in one go', 20, at('haul')],
     ['split', 'Seven splits', 'Split one Twin until no halves are left to split', 7, at('split')],
     ['ice', 'Cold snap', 'Catch a butterfly that Frost has frozen', 1, at('ice')],
     ['lamp', 'By lamplight', 'Catch a butterfly beside a glowing Sol', 1, at('lamp')],
@@ -685,13 +685,13 @@ async function start() {
   const CALLED = {
     dust: ['Dusted', 'Dust bunny', 'Gone to dust', 'Clean sweep'], crystal: ['Crystal clear', 'Rock solid', 'Glass house', 'Crown jewels'], sol: ['Sunny spell', 'Broad daylight', 'Sunstroke', 'Solar system'], bloom: ['In bud', 'Full bloom', 'Flower power', 'Bouquet'],
     frost: ['Nippy', 'Cold hands', 'Frostbite', 'Deep freeze'], ember: ['Warm glow', 'Playing with fire', 'Burnout', 'Bonfire'], leaf: ['New leaf', 'Leaf it out', 'Raking it in', 'Whole tree'], rain: ['Drizzle', 'Wet socks', 'Flood warning', 'Cats and dogs'],
-    snow: ['First flakes', 'Snowed in', 'Snow blind', 'Avalanche'], mist: ['Bit foggy', 'Lost in it', 'Mist opportunity', 'Whiteout'], twin: ['Seeing double', 'Spitting image', 'Double trouble', 'Family reunion'], nova: ['Wish granted', 'Stargazer', 'Astronomer'], total: ['Beginner', 'Net gain', 'Four figures', 'Go outside'],
+    snow: ['First flakes', 'Snowed in', 'Snow blind', 'Avalanche'], mist: ['Bit foggy', 'Lost in it', 'Mist opportunity', 'Whiteout'], twin: ['Seeing double', 'Spitting image', 'Double trouble', 'Family reunion'], nova: ['Wish granted', 'Stargazer', 'Astronomer', 'Whole galaxy'], total: ['Beginner', 'Net gain', 'Four figures', 'Go outside'],
   };
   const QUIPS = { dust50: 'Check under the bed.', crystal100: 'No stones, please.', sol100: 'Should have worn a hat.', bloom100: 'Peace.', frost50: 'Warm heart.', ember100: 'Take a week off.', leaf100: 'So many leaves.', rain50: 'The worst feeling there is.', mist50: 'Hello?', mist100: 'Sorry.', twin50: 'Which one is real?', setrain: 'Mostly cats.', settwin: 'Everyone looks the same.', nova1: 'What did you wish for?', total5000: 'The real ones are out there.', haul: 'Mind the wings.', quick: 'Nobody say butterfingers.', same: 'It has stopped running.', free: 'They said thanks.', lamp: 'Moths do it better.', split: 'Who started this?' };
   const LIST = [
     ...STEPS.total.map((g, i) => [`total${g}`, CALLED.total[i], g, total, `Catch ${g.toLocaleString()} butterflies`]),
     ...names.flatMap(k => STEPS[k === 'nova' ? k : 'type'].map((g, i) => [`${k}${g}`, CALLED[k][i], g, () => feats.n[k], `Catch ${g} ${KINDS[k].name}`])),
-    ...common.map(k => [`set${k}`, CALLED[k][3], 7, () => feats.best[k], `All seven ${KINDS[k].name} in the cages, or popped in one net`]), ...MORE.map(([id, name, text, g, v]) => [id, name, g, v, text]),
+    ...names.map(k => [`set${k}`, CALLED[k][3], 7, () => feats.best[k], `Pop all seven ${KINDS[k].name} in one go`]), ...MORE.map(([id, name, text, g, v]) => [id, name, g, v, text]),
   ];
   const keepFeats = () => { try { localStorage.setItem(FEATS, JSON.stringify(feats)); } catch {} }, earned = () => LIST.filter(f => feats.done[f[0]]).length;
   let fresh = [], earnT = 0;
@@ -703,12 +703,12 @@ async function start() {
   // Called just before a click, a net or Twin's halves change anything
   const clicks = [];
   function noteClick(b) { if (b.ice > 0) top('ice', 1); if (b.warm > .35) top('lamp', 1); clicks.push(now); while (clicks[0] < now - 4) clicks.shift(); top('quick', clicks.length); }
-  function noteNet(list) { const by = {}; for (const b of list) (by[b.kind] ||= new Set()).add(b.sp.key); for (const k in by) feats.best[k] = Math.max(feats.best[k], by[k].size); top('rainbow', Object.keys(by).filter(k => k !== 'nova').length); top('haul', list.length); top('novas', list.filter(b => b.kind === 'nova').length); check(); }
+  function noteNet(list) { const by = {}; for (const b of list) (by[b.kind] ||= new Set()).add(b.sp.key); for (const k in by) feats.best[k] = Math.max(feats.best[k], by[k].size); top('rainbow', Object.keys(by).filter(k => k !== 'nova').length); top('haul', list.length); check(); }
   function noteSplit(b) { if (!b.side) b.kin = { n: 0 }; if (b.kin) { top('split', ++b.kin.n); if (b.kin.n > 6) check(); } }
 
   // Achievements are the night sky: each type is a butterfly of stars with one achievement to a wing, and the rest are single stars below
   const WINGS = [[[-5, -6], [-27, -36], [-52, -34], [-47, -10], [-23, 1]], [[5, -6], [27, -36], [52, -34], [47, -10], [23, 1]], [[-5, 6], [-24, 7], [-40, 24], [-27, 43], [-9, 24]], [[5, 6], [24, 7], [40, 24], [27, 43], [9, 24]]];
-  const SIGN = Object.fromEntries(names.map(k => [k, k === 'nova' ? ['nova1', 'nova5', 'nova10', 'novas'] : [`${k}10`, `${k}50`, `${k}100`, `set${k}`]])), LONE = [...STEPS.total.map(g => `total${g}`), 'gallery', 'rainbow', 'haul', 'split', 'ice', 'lamp', 'quick', 'same', 'free'];
+  const SIGN = Object.fromEntries(names.map(k => [k, k === 'nova' ? ['nova1', 'nova5', 'nova10', 'setnova'] : [`${k}10`, `${k}50`, `${k}100`, `set${k}`]])), LONE = [...STEPS.total.map(g => `total${g}`), 'gallery', 'rainbow', 'haul', 'split', 'ice', 'lamp', 'quick', 'same', 'free'];
   const byId = Object.fromEntries(LIST.map(f => [f[0], f])), hueOf = k => KINDS[k].speck.map(v => v * 255 | 0), DIM = [150, 166, 200], WARM = [255, 230, 184], ink = (c, a) => `rgba(${c},${a})`, reached = id => feats.done[id] ? 1 : clamp(byId[id][3]() / byId[id][2]);
   const haloes = {}, glowOf = c => haloes[c] ||= (() => { const e = el('canvas'), x = e.getContext('2d'); e.width = e.height = 64; const r = x.createRadialGradient(32, 32, 0, 32, 32, 32); for (let i = 0; i <= 12; i++) r.addColorStop(i / 12, ink(c, .8 * Math.exp(-i * i * .055) * (1 - i / 12))); x.fillStyle = r; x.fillRect(0, 0, 64, 64); return e; })();
   // The specks of one butterfly: along each wing's edge (u says how far round), a few inside, and the stars at its corners
@@ -741,11 +741,19 @@ async function start() {
     const W = innerWidth, H = innerHeight, box = $('panel'), slim = W < 700, cols = slim ? 3 : W < 1050 ? 4 : 6, rows = 12 / cols, arcs = slim ? 2 : 1, topY = slim ? 62 : 72, end = H * (slim ? .86 : .72), cellH = (end - topY - arcs * 46) / rows, cellW = W * .94 / cols, s = clamp(Math.min(cellH / 152, cellW / 128) / 1.35) * 1.35, q = Math.min(devicePixelRatio || 1, 2);
     const cv = el('canvas'), base = el('canvas'); for (const c of [cv, base]) { c.width = W * q; c.height = H * q; } box.replaceChildren(cv); sky = { W, H, q, s, cv, base, g: cv.getContext('2d'), b: base.getContext('2d'), dust: [], signs: [], lone: [], hits: [], label: {} };
     for (let i = 0; i < W * H / 1700; i++) sky.dust.push([R(0, W), H * .82 * Math.random() ** 1.15, R(.1, .5), R(.3, .75)]);
-    const DX = [0, 8, -6, 6, -8, 0], DY = [8, -20, 12, -12, 18, -8], hit = (id, x, y, w, k) => { const b = el('button'); b.type = 'button'; b.style.cssText = `left:${x - w / 2}px;top:${y - w / 2}px;width:${w}px;height:${w}px`; b.addEventListener('pointerenter', e => e.pointerType === 'mouse' && tell(id)); b.addEventListener('pointerleave', e => e.pointerType === 'mouse' && tell(null)); b.addEventListener('focus', () => tell(id)); b.addEventListener('blur', () => tell(null)); b.addEventListener('click', e => { e.stopPropagation(); tell(id); }); box.append(b); sky.hits.push([id, b]); };
+    const DX = [0, 8, -6, 6, -8, 0], DY = [8, -20, 12, -12, 18, -8], hit = (id, x, y, w, k) => { const b = el('button'); b.type = 'button'; b.style.cssText = `left:${x - w / 2}px;top:${y - w / 2}px;width:${w}px;height:${w}px`; b.addEventListener('focus', () => b.matches(':focus-visible') && tell(id)); b.addEventListener('blur', () => tell(null)); b.addEventListener('click', e => { e.stopPropagation(); tell(id); }); box.append(b); sky.hits.push([id, b]); };
     names.forEach((k, n) => { const r = n / cols | 0, c = n % cols, flip = r % 2 ? -1 : 1, x = W * .03 + cellW * (c + .5) + DX[n % 6] * s, y = topY + cellH * (r + .5) - 12 * s + DY[(n + r) % 6] * flip * s * (slim ? .45 : 1), b = butterflyOf(k, x, y, s, [-.2, .14, -.08, .18, -.13, .1][n % 6] * flip); sky.signs.push(b);
       const l = el('span', 'sign'); l.style.cssText = `left:${x}px;top:${y + 53 * s}px;--c:${rgb(k)}`; box.append(l); sky.label[k] = l; for (const w of b.wings) hit(w.id, w.mx, w.my, 46 * s, k); });
     LONE.forEach((id, i) => { const per = slim ? [7, 6] : [13], r = i < per[0] ? 0 : 1, c = i - (r ? per[0] : 0), t = (c + (slim && r ? 1 : .5)) / per[0], x = W * (.05 + .9 * t), y = end - arcs * 46 + 24 + r * 46 + Math.sin(t * 5.4) * (slim ? 6 : 13); sky.lone.push({ id, x, y, r, a: Math.random() * 6.28 }); hit(id, x, y, 42); });
     const tip = el('div'); tip.id = 'tip'; tip.setAttribute('role', 'status'); box.append(tip); sky.tip = tip;
+  }
+  // Which one the pointer is on: anywhere inside a wing, on its outline or on its stars, whichever is closest
+  function skyAt(x, y) {
+    let best = null, bd = 18; for (const b of sky.signs) for (const w of b.wings) {
+      let d = 1e9, inside = false; w.stars.forEach(([ax, ay], j) => { const [bx, by] = w.stars[(j + 1) % 5], u = clamp(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)); d = Math.min(d, Math.hypot(x - ax - (bx - ax) * u, y - ay - (by - ay) * u)); if (ay > y !== by > y && x < (bx - ax) * (y - ay) / (by - ay) + ax) inside = !inside; });
+      if (inside) return w.id; if (d < bd) { bd = d; best = w.id; }
+    }
+    for (const l of sky.lone) { const d = Math.hypot(x - l.x, y - l.y) - 6; if (d < bd) { bd = d; best = l.id; } } return best;
   }
   function tell(id) {
     held = id; const t = sky.tip, sign = sky.signs.find(b => b.wings.some(w => w.id === id)), lone = sky.lone.find(l => l.id === id); for (const k in sky.label) sky.label[k].classList.toggle('off', k === sign?.k); t.classList.toggle('on', !!id); if (!id) return;
@@ -773,14 +781,15 @@ async function start() {
   }
   function showFeats(on) { if (on === panel) return; panel = on; if (on) { $('earned').classList.remove('on'); sure(false); chart(); paint(); held = null; began = 0; requestAnimationFrame(shine); } $('panel').classList.toggle('on', on); $('panel').inert = !on; $('feats').setAttribute('aria-expanded', on); }
   $('feats').addEventListener('click', () => { sound(panel ? 'close' : 'open'); showFeats(!panel); });
-  $('panel').addEventListener('click', () => { if (panel) { sound('close'); showFeats(false); } });
+  $('panel').addEventListener('pointermove', e => { if (!panel || e.pointerType !== 'mouse') return; const id = skyAt(e.clientX, e.clientY); $('panel').style.cursor = id ? 'default' : ''; if (id !== held) tell(id); });
+  $('panel').addEventListener('click', e => { if (!panel || !e.detail) return; const id = skyAt(e.clientX, e.clientY); if (id) { tell(id); return; } sound('close'); showFeats(false); });
   addEventListener('keydown', e => { if (e.key === 'Escape' && panel) { sound('close'); showFeats(false); $('feats').focus(); } });
   addEventListener('resize', () => { if (panel) { chart(); paint(); } });
   check(true);
   // ---------- Seven cages on leafy strings: carry a butterfly over with the net, wait a moment, let go. Click one to let it out ----------
   const CAGES = 'iconotypes-cages', cages = Array.from({ length: 7 }, (_, i) => ({ i, b: null, in: 1, a: 0, v: 0, lit: 0, open: 0, tint: 0, hue: [.36, .84, .79] })), hung = { k: 1, small: false };
   let armed = null, over = null, dwell = 0, fin = null;
-  const caged = () => cages.filter(c => c.b).map(c => c.b), keepCages = () => { try { localStorage.setItem(CAGES, JSON.stringify(cages.map(c => c.b && !c.gone ? c.b.sp.key : null))); } catch {} };
+  caged = () => cages.filter(c => c.b).map(c => c.b); const keepCages = () => { try { localStorage.setItem(CAGES, JSON.stringify(cages.map(c => c.b && !c.gone ? c.b.sp.key : null))); } catch {} };
   {                                                                 // one cage: five petal arches, a ring, a small flower on top. Points are x, y, which side (front or back), seed, brightness, how white
     const o = [], H = 102, W = 34, r = u => u < .42 ? W * Math.pow(Math.sin(u / .42 * Math.PI / 2), .8) : W, P = (A, u, a = 1, k = 1) => { const z = Math.sin(A), q = r(u) * k; o.push(Math.cos(A) * q + R(-.3, .3), 6 + u * H + z * q * .19 + R(-.3, .3), z >= 0 ? 1 : -1, Math.random(), (z >= 0 ? .95 : .34) * a, z >= 0 ? .36 : 0); };
     for (let k = 0; k < 5; k++) { const c = k * 1.25664 + 1.5708; for (const d of [-1, 1]) for (let i = 0; i < 92; i++) { const t = Math.random(); P(c + d * .62832 * Math.pow(Math.sin(Math.min(1, t * 1.5) * 1.5708), .75), .2 + .8 * t); } for (let i = 0; i < 20; i++) P(c, R(0, .2), .9); }
@@ -807,8 +816,8 @@ async function start() {
   function stash() {
     const h = net.hold, c0 = armed; if (!c0 || !h || h.mode !== 'net' || !h.list.length) return false; armed = over = null; dwell = 0; const [x0, y0] = heart(c0), dist = c => { const [x, y] = heart(c); return Math.hypot(x - x0, y - y0); }, free = cages.filter(c => !c.b).sort((a, b) => dist(a) - dist(b)); let n = caged().length;
     h.list.splice(0, free.length).forEach((b, i) => {
-      const c = free[i]; flock.splice(flock.indexOf(b), 1); if (b.kind === 'nova') { const k = here.indexOf(b.sp.key); if (k >= 0) here.splice(k, 1); keepLuck(); } else if (!b.extra) { const next = hatch(null, b.rank === 0); next.wait = R(3, 6); flock.push(next); }
-      settle(c, b); c.in = -i * .12; c.sx = b.px; c.sy = b.py; c.s0 = b.size; sound('scoop', { i: n++ * 2, pan: side(b), wait: i * .12 });
+      const c = free[i]; flock.splice(flock.indexOf(b), 1); settle(c, b); if (b.kind === 'nova') { const k = here.indexOf(b.sp.key); if (k >= 0) here.splice(k, 1); keepLuck(); } else if (!b.extra) { const next = hatch(null, b.rank === 0); next.wait = R(3, 6); flock.push(next); }
+      c.in = -i * .12; c.sx = b.px; c.sy = b.py; c.s0 = b.size; sound('scoop', { i: n++ * 2, pan: side(b), wait: i * .12 });
     });
     if (h.list.length) { h.mode = 'bunch'; h.t = 7; h.riding = false; } else net.hold = null; keepCages(); return true;
   }
@@ -816,6 +825,7 @@ async function start() {
     const { sp, px, py, phase } = c.b, b = hatch(sp.kind, true, sp); c.b = null; c.v += R(-.5, .5); c.lit = .7; arrive(b); Object.assign(b, { x: px, y: py, px, py, phase, dir: Math.random() < .5 ? R(-.7, .3) : Math.PI + R(-.3, .7), speed: 50, ease: 0, goalT: 0, extra: true }); flock.push(b); if (sp.kind === 'nova') { here.push(sp.key); keepLuck(); } keepCages(); sound('scoop', { i: 3, pan: side(b) });
   }
   try { const o = JSON.parse(localStorage.getItem(CAGES) || '[]'); cages.forEach((c, i) => { const sp = ALL.find(s => s.key === o[i]); if (sp) { fetchWing(sp); settle(c, hatch(sp.kind, true, sp)); } }); } catch {}
+  { const kept = new Set(caged().map(b => b.sp)); for (const b of flock) if (kept.has(b.sp)) restock(b, b.wait); }
   function openCages() { fin = null; for (const c of cages) if (c.b) { const b = c.b; c.b = null; c.v += R(-.6, .6); Object.assign(b, { guest: true, wait: 0, tilt: R(-.5, .5), dir: -1.57 + R(-.6, .6), x: b.px, y: b.py, extra: true }); flock.push(b); } keepCages(); }
   // All seven species of one type at once: they go together, each type in its own way, and it counts as that type's full set
   const dusting = (x, y, c, n, v) => { for (let k = 0; k < n; k++) { const a = R(0, 6.2832), q = R(.15, 1) * v; tr.set([x + R(-6, 6), y + R(-6, 6), Math.cos(a) * q, Math.sin(a) * q, ...(k % 3 ? c : [.95, .97, 1]), now + R(0, .2)], ti++ % TN * 8); } tDirty = true; };
