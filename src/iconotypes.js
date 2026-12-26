@@ -413,7 +413,7 @@ async function start() {
   // Everyone arrives from the left or right edge: a trickle when the page opens, then one for each that is popped
   function arrive(b) {
     const right = Math.random() < .5; b.size = base() * b.depth; b.x = b.px = right ? VW + b.size : -b.size; b.y = b.py = R(.12, .72) * VH;
-    b.dir = (right ? Math.PI : 0) + R(-.45, .45); b.turn = 0; b.speed = 110; b.fade = 1; b.act = -1; b.lit = b.warm = b.owed = b.ice = 0; b.visit = b.kind === 'nova' ? NOVA_STAY : R(22, 40); b.leave = 0; b.rush = false; b.near = b.chase = false; b.net = null; b.tuck = 0; b.ease = 1; b.ease = 1;
+    b.dir = (right ? Math.PI : 0) + R(-.45, .45); b.turn = 0; b.speed = 110; b.fade = 1; b.act = -1; b.lit = b.warm = b.owed = b.ice = 0; b.visit = b.kind === 'nova' ? NOVA_STAY : R(40, 80); b.leave = 0; b.rush = false; b.near = b.chase = false; b.net = null; b.tuck = 0; b.ease = 1; b.ease = 1;
   }
   [...flock].sort(() => Math.random() - .5).forEach((b, i) => { b.wait = 1 + i * (small ? .75 : .42) + R(0, .5); });
   flock.sort((a, b) => a.depth - b.depth);                          // small (far) ones behind
@@ -706,13 +706,13 @@ async function start() {
       if (!stay) { b.fade -= dt; if (b.fade <= 0) { b.fade = 0; b.wait = 1; return; } }
       b.tuck = (b.tuck || 0) + ((b.net ? 1 : 0) - (b.tuck || 0)) * Math.min(1, dt * (b.net ? 6 : 1.8)); b.size = base() * b.depth * (1 - .34 * b.tuck); b.reach = Math.min(VW, VH) * (.13 + .3 * b.lit);
       if (b.net) carry(b, dt); else steer(b, dt, lights, chasers);
-      // One that is already in the gallery moves on after a while if others of its type are still missing, so there is always something new to catch
-      if (b.kind !== 'nova' && !b.guest && !b.net && !b.leave && b.act < 0 && b.ice <= 0 && caught[b.sp.key] && (b.visit -= dt) <= 0) { if (BY[b.kind].some(s => !caught[s.key])) b.leave = b.x > VW / 2 ? 1 : -1; else b.visit = 30; }
+      // Nobody stays for good: after a minute or so each one flies off and a different species of its type comes in. Caught ones go sooner, and only one or two leave at once
+      if (b.kind !== 'nova' && !b.guest && !b.net && !b.leave && b.act < 0 && b.ice <= 0 && (b.visit -= dt * (caught[b.sp.key] ? 1.5 : 1)) <= 0) { if (flock.filter(o => o.leave && !o.rush && o.fade > 0).length >= (small ? 1 : 2)) b.visit = R(1, 3); else b.leave = b.x > VW / 2 ? 1 : -1; }
       if (b.kind === 'nova' && b.ice <= 0 && !b.net) {
         if (!b.leave && (b.visit -= dt) <= 0) b.leave = b.x > VW / 2 ? 1 : -1;
       }
       if (b.guest && (b.y < -b.size || b.x < -b.size || b.x > VW + b.size)) { b.done = true; return; }
-      if (b.leave && (b.x < -b.size || b.x > VW + b.size)) { b.fade = 0; b.wait = b.kind === 'nova' ? NOVA_GAP() : R(2.5, 10); b.done = b.kind === 'nova' && !unlocked(); b.sp = choose(b.kind, b.sp); return; }
+      if (b.leave && (b.x < -b.size || b.x > VW + b.size)) { b.fade = 0; b.wait = b.kind === 'nova' ? NOVA_GAP() : R(1.5, 5); b.done = b.kind === 'nova' && !unlocked(); b.sp = choose(b.kind, b.sp); return; }
       if (b.ice > 0) b.ice -= dt;
       b.phase += dt * (9 + 3.5 * Math.sin(b.T * .8 + b.wob) + (b.near ? 2.5 : 0)) * (reduced ? .4 : 1) * (b.ice > 0 ? 0 : 1);
       b.px = b.x; b.py = b.y - Math.sin(b.phase - .8) * b.size * .06; b.head = -b.dir - Math.PI / 2; b.a = .42 + .62 * Math.sin(b.phase);
