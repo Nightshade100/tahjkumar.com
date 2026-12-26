@@ -230,13 +230,16 @@ async function start() {
     net: [`${COMMON}
       layout(location=0) in vec4 aP; uniform vec4 uA, uB; uniform float uTime; out vec4 vC;                                           // aP: part (0 hoop, 1 and -1 mesh, 2 handle, 3 grip), angle or along, down the bag or across, seed · uA: x y size strength · uB: how the bag trails, how lit
       void main() {
-        const vec2 U = vec2(.82, -.57), V = vec2(-.314, -.451), D = vec2(.83, 1.19), S = vec2(-.19, .68), H = vec2(-.68, .73); vec2 p; float a = 1., part = abs(aP.x); vec3 c = vec3(.66, .93, .91);
+        float tier = uB.w; const vec2 U = vec2(.82, -.57), V = vec2(-.314, -.451), D = vec2(.83, 1.19), S = vec2(-.19, .68), H = vec2(-.68, .73); vec2 p; float a = 1., part = abs(aP.x); vec3 c = vec3(.66, .93, .91);
         if (part < .5) { p = (U * cos(aP.y) + V * sin(aP.y)) * aP.z; a = .8; c = vec3(.78, .97, .95); }
         else if (part < 1.5) {
           float v = aP.z, an = aP.y + aP.x * v * 1.9, r = sqrt(max(0., 1. - pow(v, 2.3))) * (1. + .035 * sin(uTime * 1.6 + v * 5. + an * 2.) * v);
           p = (U * cos(an) + V * sin(an)) * r + D * v + uB.xy * v * (.35 + .65 * v); a = mix(.2, .46, smoothstep(.35, -.35, sin(an))) * (1. - .25 * v); c = vec3(.62, .82, .95);
         } else { p = S + H * aP.y + vec2(.73, .68) * aP.z; a = part > 2.5 ? .6 : .38; c = part > 2.5 ? vec3(.74, .78, .98) : vec3(.62, .68, .84); }
         float glint = pow(.5 + .5 * sin(uTime * (.8 + 1.2 * aP.w) + aP.w * 90.), 30.) * step(.8, fract(aP.w * 7.7));
+        float bare = part < .5 ? step(1.03, aP.z) : part < 1.5 ? step(.52, fract(aP.w * 13.7)) : 0.;                               // the plain net: a single hoop, a thinner bag, bark-brown wood, no sparkle
+        vec3 plain = part < .5 ? vec3(.74, .52, .32) : part < 1.5 ? vec3(.95, .9, .8) : part > 2.5 ? vec3(.5, .33, .2) : vec3(.66, .45, .27), gold = part < .5 ? vec3(1., .8, .36) : part < 1.5 ? vec3(.5, .9, .85) : part > 2.5 ? vec3(1., .72, .28) : vec3(.95, .74, .4);
+        c = mix(plain, gold, tier); a *= mix((1. - bare) * (part < 1.5 && part > .5 ? .8 : .95), part < .5 ? 1.15 : 1.1, tier); glint *= tier * 1.8;
         a *= .82 + .18 * sin(uTime * (1. + aP.w) + aP.w * 40.); vec2 q = uA.xy + p * uA.z; vC = vec4((c * a * (1. + .55 * uB.z) + vec3(.8, .95, 1.) * glint * .6) * uA.w, 1.);
         gl_PointSize = ((part < .5 ? 1.7 : 1.4) + glint) * uDpr; gl_Position = vec4(q.x / uView.x * 2. - 1., 1. - q.y / uView.y * 2., 0., 1.);
       }`, `${FHEAD} in vec4 vC; void main() { ${DOT} o = vec4(vC.rgb * g, 0.); }`],
@@ -456,9 +459,9 @@ async function start() {
   }
 
   // ---------- The net: drag to scoop butterflies up, let go to set them down in a bunch, click the bunch to pop them all ----------
-  const net = { on: false, a: 0, x: 0, y: 0, tx: 0, ty: 0, vx: 0, sx: 0, sy: 0, wx: 0, wy: 0, down: null, hold: null, queue: [], lit: 0, scale: .72, full: false };
-  const netR = () => clamp(Math.min(VW, VH) * .105, 54, 98) * net.scale, lift = e => e.pointerType === 'mouse' ? 0 : netR() * .8;          // on a touch screen it floats above the finger
-  const near = (x, y) => net.hold && Math.hypot(x - net.hold.x, y - net.hold.y) < netR() * 1.35;
+  const net = { on: false, a: 0, x: 0, y: 0, tx: 0, ty: 0, vx: 0, sx: 0, sy: 0, wx: 0, wy: 0, down: null, hold: null, queue: [], lit: 0, scale: .48, full: false };
+  const netR = () => clamp(Math.min(VW, VH) * .105, 54, 98) * net.scale, lift = e => e.pointerType === 'mouse' ? 0 : Math.max(48, netR() * .8);          // on a touch screen it floats above the finger
+  const near = (x, y) => net.hold && Math.hypot(x - net.hold.x, y - net.hold.y) < Math.max(50, netR() * 1.35);
   function release(b) { b.net = null; b.ease = 0; b.goalT = 0; b.near = false; }                                               // flies on the way it was already heading, smoothly up to its usual speed
   function letGo() { if (!net.hold) return; net.hold.list.forEach(release); net.hold = null; net.queue.length = 0; }
   function toggleNet(on) { net.on = on; net.down = null; if (!on) letGo(); $('net').setAttribute('aria-pressed', on); }
@@ -468,7 +471,7 @@ async function start() {
   }
   function netUp(e, cancel) {
     const d = net.down; if (!d || e.pointerId !== d.id) return; net.down = null;
-    if (d.moved && !cancel && stash()) return;
+    if (d.moved && !cancel && (stash() || stray())) return;
     if (d.moved || cancel) { if (net.hold && net.hold.mode === 'net') { if (net.hold.list.length) { net.hold.mode = 'bunch'; net.hold.t = 7; net.hold.riding = false; } else net.hold = null; } return; }
     if (near(e.clientX, e.clientY)) popBunch(); else { const b = under(e.clientX, e.clientY), c = b ? null : cageAt(e.clientX, e.clientY); if (b) touch(b); else if (c) letOut(c); }
   }
@@ -484,7 +487,7 @@ async function start() {
   addEventListener('pointermove', e => { if (!net.on || (net.down && e.pointerId !== net.down.id)) return; net.tx = e.clientX; net.ty = e.clientY - lift(e); const d = net.down; if (d && !d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 7) { d.moved = true; if (net.hold && !near(d.x, d.y)) letGo(); if (net.hold) net.hold.mode = 'net'; else net.hold = { x: net.x, y: net.y, list: [], mode: 'net', t: 0 }; } });
   addEventListener('pointerup', e => netUp(e)); addEventListener('pointercancel', e => netUp(e, true));
   function stepNet(dt) {
-    net.scale += ((net.full ? 1 : .72) - net.scale) * Math.min(1, dt * 2.5); net.a += ((net.on ? 1 : 0) - net.a) * Math.min(1, dt * 7); if (net.a < .004 && !net.on && !net.hold) { net.a = 0; return; }
+    net.scale += ((net.full ? 1 : .48) - net.scale) * Math.min(1, dt * 2.5); net.a += ((net.on ? 1 : 0) - net.a) * Math.min(1, dt * 7); if (net.a < .004 && !net.on && !net.hold) { net.a = 0; return; }
     const r = netR(), ox = net.x, oy = net.y, k = Math.min(1, dt * 20); net.x += (net.tx - net.x) * k; net.y += (net.ty - net.y) * k;
     if (dt > 0) { const wantX = clamp(-(net.x - ox) / dt / r * .085, -.95, .95), wantY = clamp(-(net.y - oy) / dt / r * .085, -.95, .6); net.wx += ((wantX - net.sx) * 90 - net.wx * 9) * dt; net.wy += ((wantY - net.sy) * 90 - net.wy * 9) * dt; net.sx += net.wx * dt; net.sy += net.wy * dt; }
     const swept = (x, y) => { const ax = net.x - ox, ay = net.y - oy, t = clamp(((x - ox) * ax + (y - oy) * ay) / (ax * ax + ay * ay || 1)); return Math.hypot(x - ox - ax * t, y - oy - ay * t); };      // the whole path since the last frame, so a quick swipe misses nobody
@@ -492,7 +495,7 @@ async function start() {
     if (h && h.mode === 'net') {
       const hx = h.x, hy = h.y; h.x = net.x + r * (.36 + net.sx * .34); h.y = net.y + r * (.52 + net.sy * .34);
       if (!h.riding) { h.riding = true; for (const b of h.list) { b.ox += hx - h.x; b.oy += hy - h.y; } }            // picked up again: no jump
-      if (dragging) for (const b of flock) if ((net.full || !h.list.length) && !b.net && !b.guest && b.fade > .5 && swept(b.px - r * .15, b.py - r * .2) < r * 1.08 + b.size * .12) { b.net = h; b.slot = h.n = (h.n || 0) + 1; b.ox = b.x - h.x; b.oy = b.y - h.y; b.leave = 0; b.rush = false; h.list.push(b); sound('scoop', { i: h.n - 1, pan: side(b) }); }
+      if (dragging) for (const b of flock) if ((net.full || !h.list.length) && !b.net && !b.guest && b.fade > .5 && swept(b.px - r * .15, b.py - r * .2) < Math.max(46, r * 1.08) + b.size * .12) { b.net = h; b.slot = h.n = (h.n || 0) + 1; b.ox = b.x - h.x; b.oy = b.y - h.y; b.leave = 0; b.rush = false; h.list.push(b); sound('scoop', { i: h.n - 1, pan: side(b) }); }
     } else if (h && !net.queue.length && (h.t -= dt) <= 0) letGo();             // left alone: they all fly off
     if (net.queue.length) { for (const q of net.queue) q.t -= dt; while (net.queue.length && net.queue[0].t <= 0) burst(net.queue.shift()); if (!net.queue.length) net.hold = null; }
   }
@@ -671,7 +674,7 @@ async function start() {
   const total = () => names.reduce((a, k) => a + feats.n[k], 0), most = () => Math.max(0, ...Object.values(caught)), top = (id, v) => { feats.top[id] = Math.max(feats.top[id] || 0, v); }, at = id => () => feats.top[id] || 0;
   const STEPS = { total: [100, 500, 1000, 5000], nova: [1, 5, 10], type: [10, 50, 100] };
   const MORE = [
-    ['gallery', 'Collector', 'Catch all 84 species for a bigger net', 84, () => Math.max(have(), at('gallery')())],
+    ['gallery', 'Collector', 'Catch all 84 species for the golden net', 84, () => Math.max(have(), at('gallery')())],
     ['rainbow', 'One of each', 'Pop all 11 types in one go, Nova not needed', 11, at('rainbow')],
     ['haul', 'Full net', 'Pop 20 butterflies in one go', 20, at('haul')],
     ['split', 'Seven splits', 'Split one Twin until no halves are left to split', 7, at('split')],
@@ -819,7 +822,13 @@ async function start() {
       const c = free[i]; flock.splice(flock.indexOf(b), 1); settle(c, b); if (b.kind === 'nova') { const k = here.indexOf(b.sp.key); if (k >= 0) here.splice(k, 1); keepLuck(); } else if (!b.extra) { const next = hatch(null, b.rank === 0); next.wait = R(3, 6); flock.push(next); }
       c.in = -i * .12; c.sx = b.px; c.sy = b.py; c.s0 = b.size; sound('scoop', { i: n++ * 2, pan: side(b), wait: i * .12 });
     });
-    if (h.list.length) { h.mode = 'bunch'; h.t = 7; h.riding = false; } else net.hold = null; keepCages(); return true;
+    if (h.list.length > 1) { h.mode = 'bunch'; h.t = 7; h.riding = false; } else letGo(); keepCages(); return true;
+  }
+  // Let go beside a cage rather than in it: a single butterfly just flies on, instead of waiting there to be clicked
+  function stray() {
+    const h = net.hold; if (!h || h.mode !== 'net' || h.list.length !== 1) return false; const k = hung.k, r = netR() * .32, x = (net.x + h.x) / 2, y = (net.y + h.y) / 2;
+    const c = cages.find(c => { const [cx, cy] = heart(c); return Math.hypot((x - cx) / (44 * k + r), (y - cy) / (60 * k + r)) < 2.2; }); if (!c) return false;
+    const b = h.list[0], [cx, cy] = heart(c); letGo(); b.dir = Math.atan2(Math.abs(b.py - cy) < 20 ? 14 : b.py - cy, b.px - cx || 1); b.speed = 170; b.ease = .75; return true;
   }
   function letOut(c) {
     const { sp, px, py, phase } = c.b, b = hatch(sp.kind, true, sp); c.b = null; c.v += R(-.5, .5); c.lit = .7; arrive(b); Object.assign(b, { x: px, y: py, px, py, phase, dir: Math.random() < .5 ? R(-.7, .3) : Math.PI + R(-.3, .7), speed: 50, ease: 0, goalT: 0, extra: true }); flock.push(b); if (sp.kind === 'nova') { here.push(sp.key); keepLuck(); } keepCages(); sound('scoop', { i: 3, pan: side(b) });
@@ -995,6 +1004,7 @@ async function start() {
     for (const f of stars) if (i < MAX) glow(f.hx, f.hy, vm * .15 * f.g, .2 * f.g * f.g * (.9 + .1 * Math.sin(now * 1.3 + f.x)), [0, .36, .68].map(q => .68 + .36 * Math.cos(6.2832 * (now * .045 + .1 + q))));
     for (const f of fx) if (i < MAX) { if (f.kind === 'ember') glow(f.px, f.py - 14 * unit, vm * .2, clamp(f.act * 3) * clamp((2.3 - f.act) * .8) * .2, [1, .42, .14]); if (f.kind === 'frost') glow(f.px, f.py, vm * .29 * (1 - Math.exp(-f.act * 5)), clamp(1 - f.act / 1.3) * .24, [.45, .75, 1]); if (f.kind === 'nova') glow(f.px, f.py, vm * (.1 + .5 * (1 - Math.exp(-f.act * 3))), clamp(1 - f.act / 1.4) * (f.many ? .15 : .5), [.7, .62, 1]); }
     if (net.hold && net.hold.mode === 'bunch' && !net.queue.length && i < MAX) glow(net.hold.x, net.hold.y, netR() * 2.1, .13 * clamp(net.hold.t) * (.85 + .15 * Math.sin(now * 4)), [.5, .85, .85]);
+    if (net.a > 0 && i < MAX) glow(net.x, net.y, netR() * 2, .13 * net.a * clamp((net.scale - .48) / .52), [1, .76, .36]);
     for (const c of cages) if (i < MAX) { const [x, y] = heart(c); glow(x, y, 74 * hung.k, .06 + .16 * c.lit, [.36, .84, .79].map((v, j) => v + (c.hue[j] - v) * c.tint)); }
     use('halo'); gl.bindBuffer(gl.ARRAY_BUFFER, haloB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, halo, 0, i * 8); gl.bindVertexArray(vHalo); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, i);
     if (tDirty) { gl.bindBuffer(gl.ARRAY_BUFFER, trB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, tr); tDirty = false; }
@@ -1014,7 +1024,7 @@ async function start() {
     u = use('dust');
     for (const f of fx) if (f.kind === 'dust') { const p = pack(f); gl.uniform4fv(u.uA, p[0]); gl.uniform4fv(u.uB, p[1]); gl.uniform1f(u.uLayer, f.sp.i); gl.uniform3f(u.uHit, f.hit[0], f.hit[1], 0); gl.uniform1f(u.uT, f.act); gl.drawArrays(gl.POINTS, 0, level > 1 ? DN >> 1 : DN); }
     ADD(); drawCages(1);
-    if (net.a > 0) { ADD(); u = use('net'); gl.uniform4f(u.uA, net.x, net.y, netR(), net.a); gl.uniform4f(u.uB, net.sx, net.sy, net.lit, 0); gl.bindVertexArray(vNet); gl.drawArrays(gl.POINTS, 0, nt.length / 4); }
+    if (net.a > 0) { ADD(); u = use('net'); gl.uniform4f(u.uA, net.x, net.y, netR(), net.a); gl.uniform4f(u.uB, net.sx, net.sy, net.lit, clamp((net.scale - .48) / .52)); gl.bindVertexArray(vNet); gl.drawArrays(gl.POINTS, 0, nt.length / 4); }
   }
   /*TEST*/
   document.body.classList.add('ready'); requestAnimationFrame(t => { last = t; frame(t); });
