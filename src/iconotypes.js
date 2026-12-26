@@ -22,6 +22,8 @@ const KINDS = {
   nova:    { name: 'Nova',    speck: [.8, .72, 1],    n: 0, glow: [[.62, .5, 1], .2] },      // rare: visits once at least one of every other type is caught
 };
 const BY = {}, ALL = []; for (const kind in KINDS) BY[kind] = ATLAS[kind].map(([key, name, latin, fact, by, licence, file, tinted]) => { const o = { key, kind, name: LOG[key][0], latin, log: LOG[key].slice(1), by, licence, file, tinted, i: ALL.length }; ALL.push(o); return o; });
+// Each Nova glows, trails specks and is edged in its own main colour
+const AURA = { urvillianus: [.16, .56, 1], kaiser: [.18, .82, .42], allotei: [.3, .92, .3], parhassus: [.95, .6, .95], paradisea: [.86, .92, .12], alexandrae: [.2, .86, .62], weiskei: [1, .48, .86] }, tone = b => AURA[b.sp.key] || KINDS[b.kind].speck;
 const TOTAL = ALL.length, WING = k => `wings/${k}.webp?v=3`, PLATE = k => `plates/${k}.webp?v=1`;
 const cvs = document.getElementById('garden'), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const gl = cvs.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
@@ -716,7 +718,7 @@ async function start() {
       let w = 0; if (b.kind !== 'sol') for (const l of lights) { const q = Math.hypot(l.x - b.x, l.y - b.y) / l.reach; w += Math.exp(-q * q * 3) * l.lit; } b.warm += (Math.min(1, w) - b.warm) * Math.min(1, dt * 6);
       if (b.ice <= 0 && b.fade > .5) {                                    // a faint wake of specks
         b.owed += b.speed * dt * (level > 1 ? .045 : .09);
-        while (b.owed >= 1) { b.owed--; const c = Math.cos(b.dir), s = Math.sin(b.dir), bk = R(0, .35) * b.size, sd = (Math.random() + Math.random() - 1) * b.size * .42, col = Math.random() < .45 ? [.9, .9, .9] : KINDS[b.kind].speck;
+        while (b.owed >= 1) { b.owed--; const c = Math.cos(b.dir), s = Math.sin(b.dir), bk = R(0, .35) * b.size, sd = (Math.random() + Math.random() - 1) * b.size * .42, col = Math.random() < .45 ? [.9, .9, .9] : tone(b);
           tr.set([b.px - c * bk - s * sd, b.py - s * bk + c * sd, c * R(.02, .22) * b.speed + R(-7, 7), s * R(.02, .22) * b.speed + R(-7, 7) + 5, ...col, now], ti++ % TN * 8); tDirty = true; }
       }
     });
@@ -728,7 +730,7 @@ async function start() {
   const wetness = f => { const t = clamp((f.act - .9) / 1.2), o = clamp((6 - f.act) / 2.2); return t * t * (3 - 2 * t) * o * o * (3 - 2 * o); };      // how much a shower is freshening the plants under it
   const pack = b => {
     const w = b.warm * .4, g = b.kind === 'sol' ? .2 + b.lit * 1.7 : b.warm * .5;
-    return [[b.px, b.py, b.size / 2.2, b.head], [b.rx, b.ry, b.a, b.fade], [1 + .12 * w, 1 - .14 * w, 1 - .44 * w, g], [0, clamp(b.ice * 2.5), b.kind === 'nova' ? now * .07 % 1 : -1, 0], [...KINDS[b.kind].speck, b.sp.i]];
+    return [[b.px, b.py, b.size / 2.2, b.head], [b.rx, b.ry, b.a, b.fade], [1 + .12 * w, 1 - .14 * w, 1 - .44 * w, g], [0, clamp(b.ice * 2.5), b.kind === 'nova' ? now * .07 % 1 : -1, 0], [...tone(b), b.sp.i]];
   };
   const ADD = () => gl.blendFunc(gl.ONE, gl.ONE), OVER = () => gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   const LOW = ['grass'], BLOOMS = ['flower', 'torch', 'clock', ...SAPLINGS];      // these share the same strip of the screen
@@ -761,7 +763,7 @@ async function start() {
     }
     const glow = (x, y, r, a, c) => halo.set([x, y, r, a, c[0], c[1], c[2], 0], i++ * 8);
     for (const b of sols) glow(b.px, b.py, b.reach * (1 + .1 * b.lit), (.1 + .24 * b.lit) * b.fade * (.94 + .06 * Math.sin(now * 5 + b.wob)), [1, .66, .28]);
-    for (const b of here) { const g = KINDS[b.kind].glow; if (g && i < MAX - 8) glow(b.px, b.py, b.size * 1.7, g[1] * b.fade, g[0]); }
+    for (const b of here) { const g = KINDS[b.kind].glow; if (g && i < MAX - 8) { if (b.kind === 'nova') { const p = (1 + .16 * Math.sin(b.T * 1.5 + b.wob)) * (AURA[b.sp.key][1] > .8 && AURA[b.sp.key][0] < .5 ? .68 : 1); glow(b.px, b.py, b.size * 3, .15 * p * b.fade, AURA[b.sp.key]); glow(b.px, b.py, b.size * 1.6, .27 * p * b.fade, AURA[b.sp.key]); } else glow(b.px, b.py, b.size * 1.7, g[1] * b.fade, g[0]); } }      // Nova: a wide, soft aura in its own main colour with a brighter heart, slowly breathing (green looks brightest to the eye, so those are about two thirds as strong)
     for (const f of fx) if (f.kind === 'seed' && i < MAX - 2) { const k = f.bright, c = f.petal; glow(f.px, f.py, 15 * unit * k, 1.1, c); glow(f.px, f.py, 5 * unit * Math.max(.42, k), 2.2 * Math.min(1, k + .2), [1, .95, .9]); }
     for (const f of stars) if (i < MAX) glow(f.hx, f.hy, vm * .15 * f.g, .2 * f.g * f.g * (.9 + .1 * Math.sin(now * 1.3 + f.x)), [0, .36, .68].map(q => .68 + .36 * Math.cos(6.2832 * (now * .045 + .1 + q))));
     for (const f of fx) if (i < MAX) { if (f.kind === 'ember') glow(f.px, f.py - 14 * unit, vm * .2, clamp(f.act * 3) * clamp((2.3 - f.act) * .8) * .2, [1, .42, .14]); if (f.kind === 'frost') glow(f.px, f.py, vm * .29 * (1 - Math.exp(-f.act * 5)), clamp(1 - f.act / 1.3) * .24, [.45, .75, 1]); if (f.kind === 'nova') glow(f.px, f.py, vm * (.1 + .5 * (1 - Math.exp(-f.act * 3))), clamp(1 - f.act / 1.4) * .5, [.7, .62, 1]); }
