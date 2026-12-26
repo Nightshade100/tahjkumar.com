@@ -430,13 +430,14 @@ async function start() {
     if (e.button === 1) { if (caught[b.sp.key]) { label(b); sound('label'); } return; }      // middle click: name one they have already found
     if (e.button === 0) touch(b);
   });
+  const patter = b => b.kind === 'rain' ? Math.max(0, .3 + Math.sqrt(2 * Math.max(0, VH * .945 - b.py) / (VH * 1.35)) - .35) : 0;      // how long until the first drops land, less the sound's quiet lead-in
   const side = b => b.px / VW * 2 - 1;                              // sounds come from where the butterfly is
   function touch(b) {
     if (b.side) { sound('twin' + b.gen, { pan: side(b) }); const small = [1, .7, .48][b.gen]; dropSeed(b, { small, bright: .45 + .55 * small }); split(b); return; }                                // one of Twin's halves: doesn't add to the tally
     const k = b.size / 2.2, dx = (mx - b.px) / k, dy = -(my - b.py) / k, h = b.head, c = Math.cos(-h), s = Math.sin(-h);
     b.hit = b.kind === 'dust' ? [(c * dx - s * dy) * .6, (s * dx + c * dy) * .6] : [dx * .6, dy * .6];
     if (b.kind === 'sol' || b.kind === 'twin') dropSeed(b);            // Twin's halves drop their own, above: the smaller the half, the smaller the flower
-    sound(b.kind, { pan: side(b) }); const sp = b.sp;
+    sound(b.kind, { pan: side(b), wait: patter(b) }); const sp = b.sp;
     if (b.kind === 'sol') { b.act = 0; b.leave = 0; } else pop(b);
     found(sp);
   }
@@ -464,7 +465,7 @@ async function start() {
   function burst({ b, a }) {
     b.net = null; b.tuck = 0; b.size = base() * b.depth; b.hit = [0, 0]; b.dir = a; b.speed = Math.min(VW, VH) * R(.45, 1.1); const x = clamp(b.px + Math.cos(a) * b.speed / 3.5, 30, VW - 30);
     if (b.kind === 'sol' || b.kind === 'twin') dropSeed(b, { spot: room(x) });
-    inBunch(b.kind, { pan: side(b) }); const sp = b.sp; if (b.kind === 'sol') b.act = 0; else pop(b); found(sp);
+    inBunch(b.kind, { pan: side(b), wait: patter(b) }); const sp = b.sp; if (b.kind === 'sol') b.act = 0; else pop(b); found(sp);
   }
   addEventListener('pointermove', e => { if (!net.on || (net.down && e.pointerId !== net.down.id)) return; net.tx = e.clientX; net.ty = e.clientY - lift(e); const d = net.down; if (d && !d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 7) { d.moved = true; if (net.hold && !near(d.x, d.y)) letGo(); if (net.hold) net.hold.mode = 'net'; else net.hold = { x: net.x, y: net.y, list: [], mode: 'net', t: 0 }; } });
   addEventListener('pointerup', e => netUp(e)); addEventListener('pointercancel', e => netUp(e, true));
