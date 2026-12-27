@@ -717,7 +717,7 @@ async function start() {
   const LIST = [
     ...STEPS.total.map((g, i) => [`total${g}`, CALLED.total[i], g, total, `Catch ${g.toLocaleString()} butterflies`]),
     ...names.flatMap(k => STEPS[k === 'nova' ? k : 'type'].map((g, i) => [`${k}${g}`, CALLED[k][i], g, () => feats.n[k], `Catch ${g} ${KINDS[k].name}`])),
-    ...names.map(k => [`set${k}`, CALLED[k][3], 7, () => feats.best[k], `Pop all seven ${KINDS[k].name} in one go`]), ...MORE.map(([id, name, text, g, v]) => [id, name, g, v, text]),
+    ...names.map(k => [`set${k}`, CALLED[k][3], 7, () => feats.top['cage' + k] || 0, `Trap all seven ${KINDS[k].name} in cages at the same time`]), ...MORE.map(([id, name, text, g, v]) => [id, name, g, v, text]),
   ];
   const keepFeats = () => { try { localStorage.setItem(FEATS, JSON.stringify(feats)); } catch {} }, earned = () => LIST.filter(f => feats.done[f[0]]).length;
   let fresh = [], earnT = 0;
@@ -845,7 +845,7 @@ async function start() {
       const c = free[i]; flock.splice(flock.indexOf(b), 1); settle(c, b); if (b.kind === 'nova') { const k = here.indexOf(b.sp.key); if (k >= 0) here.splice(k, 1); keepLuck(); } else if (!b.extra) { const next = hatch(null, b.rank === 0); next.wait = R(3, 6); flock.push(next); }
       c.in = -i * .12; c.sx = b.px; c.sy = b.py; c.s0 = b.size; sound('scoop', { i: n++ * 2, pan: side(b), wait: i * .12 });
     });
-    if (h.list.length > 1) { h.mode = 'bunch'; h.t = 7; h.riding = false; } else letGo(); keepCages(); return true;
+    if (h.list.length > 1) { h.mode = 'bunch'; h.t = 7; h.riding = false; } else letGo(); keepCages(); noteCages(); return true;
   }
   // Let go beside a cage rather than in it: a single butterfly just flies on, instead of waiting there to be clicked
   function stray() {
@@ -858,6 +858,9 @@ async function start() {
   }
   try { const o = JSON.parse(localStorage.getItem(CAGES) || '[]'); localStorage.removeItem('iconotypes-since'); cages.forEach((c, i) => { const sp = ALL.find(s => s.key === o[i]); if (sp) { fetchWing(sp); settle(c, hatch(sp.kind, true, sp)); } }); } catch {}
   { const kept = new Set(caged().map(b => b.sp)); for (const b of flock) if (kept.has(b.sp)) restock(b, b.wait); }
+  // The most species of each type caged at once. The seventh only counts when the finale starts, so the note comes with it
+  function noteCages(max = 6) { const by = {}; for (const b of caged()) (by[b.kind] ||= new Set()).add(b.sp); for (const k in by) top('cage' + k, Math.min(max, by[k].size)); }
+  noteCages();
   function openCages() { fin = null; for (const c of cages) if (c.b) { const b = c.b; c.b = null; c.v += R(-.6, .6); Object.assign(b, { guest: true, wait: 0, tilt: R(-.5, .5), dir: -1.57 + R(-.6, .6), x: b.px, y: b.py, extra: true }); flock.push(b); } keepCages(); }
   // All seven species of one type at once: they go together, each type in its own way, and it counts as that type's full set
   const dusting = (x, y, c, n, v) => { for (let k = 0; k < n; k++) { const a = R(0, 6.2832), q = R(.15, 1) * v; tr.set([x + R(-6, 6), y + R(-6, 6), Math.cos(a) * q, Math.sin(a) * q, ...(k % 3 ? c : [.95, .97, 1]), now + R(0, .2)], ti++ % TN * 8); } tDirty = true; };
@@ -880,7 +883,7 @@ async function start() {
     nova: at => cages.forEach((c, i) => at(.5 + i * .17, () => blow(c))),
   };
   function finale(kind) {
-    fin = { kind, t: 0, todo: [], sun: false }; SHOWS[kind]((t, go) => fin.todo.push({ t, go })); fin.todo.sort((a, b) => a.t - b.t); const list = caged(); armed = over = null; noteNet(list);
+    fin = { kind, t: 0, todo: [], sun: false }; SHOWS[kind]((t, go) => fin.todo.push({ t, go })); fin.todo.sort((a, b) => a.t - b.t); const list = caged(); armed = over = null; noteCages(7); noteNet(list);
     for (const c of cages) { c.gone = true; c.hue = KINDS[kind].speck; } keepCages(); sound('level', { vol: .5 }); sound(kind, { vol: .55, wait: kind === 'sol' ? .2 : kind === 'frost' ? 2 : .55 });
   }
   function stepCages(dt) {
