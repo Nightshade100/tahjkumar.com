@@ -63,6 +63,9 @@
     #sure.on { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; } #sure span { margin-right: 8px; }
     #sure button { font: inherit; padding: 9px 15px; border: 0; border-radius: 999px; cursor: pointer; color: var(--muted); background: none; transition: color .2s, background .2s; } #sure button:hover, #sure button:focus-visible { color: var(--fg); outline: none; background: rgba(200, 225, 255, .1); }
     #sure #yes { color: #ffb3b3; background: rgba(255, 110, 110, .16); } #sure #yes:hover, #sure #yes:focus-visible { color: #ffe1e1; background: rgba(255, 110, 110, .32); }
+    #back, #feats { transition: color .3s, background-color 2s !important; } .mood #back, .mood #feats { background-color: transparent; }          /* no dark patches on the coloured glow */
+    /* Which net is out, once there are two */
+    #net[data-net="gold"] { color: #ffd674; } #net[data-net="gold"] svg { filter: drop-shadow(0 0 5px rgba(255, 196, 84, .8)); } #net[data-net="wood"] { color: #c99a69; } #net[data-net="wood"] svg { filter: none; transform: scale(.78); }
     /* Achievements: a button in the bottom right corner, and the panel it opens */
     #feats { bottom: calc(var(--pad) - 7px); right: calc(var(--pad) - 12px); display: flex; align-items: center; gap: 8px; padding: 7px 12px; border: 0; border-radius: 99px; background: rgba(5, 6, 8, .82); color: var(--muted); font: 400 max(12px, 1.5vmin)/1 ui-monospace, SFMono-Regular, Menlo, monospace; cursor: pointer; transition: color .3s; } #feats::before { content: ""; position: absolute; inset: -12px; }
     #feats:hover, #feats:focus-visible, #feats[aria-expanded="true"] { color: var(--fg); outline: none; } #feats svg { display: block; width: 1.5em; height: 1.5em; margin: -.25em 0; }
@@ -120,7 +123,7 @@
     #nogl { display: none; position: fixed; inset: 0; place-items: center; padding: var(--pad); text-align: center; line-height: 1.5; } .nogl #nogl { display: grid; } .nogl #count, .nogl #clear, .nogl #net, .nogl #sound { display: none; }
     @media (prefers-reduced-motion: reduce) { #panel, #earned, #atlas, #release, #log, #shot, #plates img { transition-duration: .01s; transform: none; } .pop { --from: 0 !important; transition-duration: .2s; filter: none; } }
   </style>
-  <script type="module" src="iconotypes.js?v=a691378e"></script>
+  <script type="module" src="iconotypes.js?v=51cc4d84"></script>
 </head>
 <body>
   <canvas id="garden" role="img" aria-label="Butterflies flying over a dark garden. Click one to see what it does"></canvas>

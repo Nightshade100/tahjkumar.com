@@ -218,12 +218,16 @@ async function start() {
         vC = vec4(mix(mix(vec3(.72, .8, 1.), vec3(1., .88, .76), step(.7, h)), vec3(.86, .76, 1.), step(.88, h)), a); gl_PointSize = (1.7 + 1.3 * aP.z + 13. * big) * uDpr; gl_Position = vec4(q.x / uView.x * 2. - 1., 1. - q.y / uView.y * 2., 0., 1.);
       }`, `${FHEAD} in vec4 vC; void main() { vec2 q = (gl_PointCoord - .5) * 2.; float r = length(q), m = fwidth(q.x) < .25 ? exp(-r * r * 26.) * 1.2 + exp(-r * 4.) * .3 * (1. - r) : 1. - smoothstep(.36, 1., r); o = vec4(vC.rgb * vC.a * max(m, 0.), 0.); }`],
     // A cage, or the string it hangs from: turns about the point where the string meets the ceiling; its arches spread a little when it opens
+    // A full set's colours: a low glow behind the plants, for some another at the top. A little noise keeps it free of bands
+    mood: [`#version 300 es
+      out vec2 vP; void main() { vP = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(vP * 2. - 1., 0., 1.); vP = vec2(vP.x * 2. - 1., 1. - vP.y); }`, `${FHEAD} in vec2 vP; uniform vec3 uLow, uHigh;
+      void main() { float q = smoothstep(.42, 1., vP.y), t = clamp(1. - vP.y * 2., 0., 1.); vec3 c = uLow * q * (1. - .45 * vP.x * vP.x) + uHigh * t * t * (1. - .35 * vP.x * vP.x); float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5; o = vec4(max(vec3(0.), c + n / 255. * step(.0005, c)), 0.); }`],
     cage: [`${COMMON}
-      layout(location=0) in vec4 aP; layout(location=1) in vec2 aQ; uniform vec4 uA, uB; uniform vec3 uHue; uniform float uTime, uFine; out vec4 vC;                  // aP: x, y, front or back, seed · aQ: brightness, how white · uA: where it hangs, scale, lean · uB: length of string, open, lit, side to draw (0 = all)
+      layout(location=0) in vec4 aP; layout(location=1) in vec2 aQ; uniform vec4 uA, uB, uHue2; uniform vec3 uHue; uniform float uTime, uFine, uTint; out vec4 vC;                  // aP: x, y, front or back, seed · aQ: brightness, how white · uA: where it hangs, scale, lean · uB: length of string, open, lit, side to draw (0 = all)
       void main() {
         vec2 p = aP.xy * uA.z; p.x *= 1. + .3 * uB.y * smoothstep(20., 105., aP.y); p.y += uB.x; float s = sin(uA.w), c = cos(uA.w); vec2 q = uA.xy + vec2(p.x * c - p.y * s, p.x * s + p.y * c);
         float a = aQ.x * (.8 + .2 * sin(uTime * (1. + aP.w) + aP.w * 40.)) * (.82 + .5 * uB.z), glint = pow(.5 + .5 * sin(uTime * (.6 + aP.w) + aP.w * 90.), 40.) * step(.86, fract(aP.w * 7.7));
-        vC = vec4(mix(uHue, vec3(1.), aQ.y * aP.w * .55 + .12 * uB.z) * a + vec3(.8, .95, 1.) * glint * .4 * aQ.x, 1.); gl_PointSize = (1.55 + .35 * uB.z + .7 * glint) * uFine * uDpr;
+        vec3 hue = uHue; if (uHue2.w > 1.5) hue = mix(uHue, .5 + .5 * cos(6.2832 * (fract(aP.w * 13.7 + uTime * .05) + vec3(0., .33, .67))), .85 * uTint); else if (uHue2.w > .5) hue = mix(uHue, uHue2.rgb, smoothstep(8., 98., aP.y) * uTint); vC = vec4(mix(hue, vec3(1.), aQ.y * aP.w * .55 + .12 * uB.z) * a + vec3(.8, .95, 1.) * glint * .4 * aQ.x, 1.); gl_PointSize = (1.55 + .35 * uB.z + .7 * glint) * uFine * uDpr;
         gl_Position = uB.w * aP.z < 0. ? vec4(2., 2., 0., 1.) : vec4(q.x / uView.x * 2. - 1., 1. - q.y / uView.y * 2., 0., 1.);
       }`, `${FHEAD} in vec4 vC; void main() { ${DOT} o = vec4(vC.rgb * g, 0.); }`],
     // The butterfly net, in the same specks as the plants: a hoop, a soft mesh bag that trails behind, and a handle
@@ -375,12 +379,12 @@ async function start() {
   }
 
   // ---------- Plants: drawn in specks, barely visible until something lights them ----------
-  let VW = 1, VH = 1, dpr = 1, level = 0, vPlants = null, plantB = null, plantN = 0;
+  let VW = 1, VH = 1, GH = 1, airy = 1, dpr = 1, level = 0, vPlants = null, plantB = null, plantN = 0;
   function grow() {
     const o = [], dot = (x, y, bloom, size) => o.push(x, y, Math.max(0, VH - y), Math.random(), bloom, size), unit = Math.min(VW, VH) / 800;
     const count = Math.round(clamp(VW / 26, 14, 64));
     for (let s = 0; s < count; s++) {
-      const x0 = (s + R(.1, .9)) / count * VW, type = Math.random(), h = VH * R(.07, .2) * (type > .55 ? 1.55 : 1), lean = R(-.28, .28) * h, stem = t => [x0 + lean * t * t, VH + 4 - h * t];
+      const x0 = (s + R(.1, .9)) / count * VW, type = Math.random(), h = GH * R(.07, .2) * (type > .55 ? 1.55 : 1), lean = R(-.28, .28) * h, stem = t => [x0 + lean * t * t, VH + 4 - h * t];
       const steps = h / 1.7 | 0; for (let i = 0; i < steps; i++) { const [x, y] = stem(i / steps); dot(x + R(-.6, .6), y, 0, 1.6); }
       if (type < .55) {                                                // grass blades and ferns
         const pairs = 3 + Math.random() * 6 | 0;
@@ -397,7 +401,7 @@ async function start() {
   }
   let grownFor = 0;
   function resize() {
-    VW = innerWidth; VH = innerHeight; dpr = Math.min(devicePixelRatio || 1, 2) * (level > 0 ? .75 : 1);
+    VW = innerWidth; VH = innerHeight; airy = small ? 1 : clamp((VH - 600) / 350); GH = VH * (.85 + .15 * airy); dpr = Math.min(devicePixelRatio || 1, 2) * (level > 0 ? .75 : 1);
     cvs.width = Math.round(VW * dpr); cvs.height = Math.round(VH * dpr);
     const key = VW + 'x' + (small ? Math.round(VH / 160) : VH); if (key !== grownFor) { grownFor = key; grow(); }      // phones resize as the address bar hides: keep the same plants
   }
@@ -427,7 +431,7 @@ async function start() {
     b.sp = any(); b.kind = b.sp.kind; b.wait = wait; }
   const base = () => clamp(Math.min(VW, VH) * .056, 34, 66);
   const hatch = (kind, first, sp = kind ? choose(kind) : any()) => ({ kind: sp.kind, sp, x: -999, y: 0, wait: 0, dir: 0, turn: 0, speed: 60, depth: kind === 'nova' ? 1.35 : R(.78, 1.5), phase: R(0, 6), wob: R(0, 6), T: R(0, 60), goal: [0, 0], goalT: 0, near: false, act: -1, hit: [0, 0], lit: 0, warm: 0, ice: 0, owed: 0, px: 0, py: 0, a: 0, rx: 0, ry: 0, head: 0, reach: 100, size: 50, fade: 0, rank: first ? 0 : Math.random() });
-  const want = small ? 11 : 22; for (let i = 0; i < want; i++) flock.push(hatch(null, i < 11));      // how many fly at once
+  const crowd = () => small ? 11 : Math.round(clamp(13 + 9 * (Math.sqrt(VW * VH) - 870) / 630, 13, 22)); let want = crowd(); for (let i = 0; i < want; i++) flock.push(hatch(null, i < 11));      // how many fly at once
   // Everyone arrives from the left or right edge: a trickle when the page opens, then one for each that is popped
   function arrive(b) {
     const right = Math.random() < .5; b.size = base() * b.depth; b.x = b.px = right ? VW + b.size : -b.size; b.y = b.py = R(.12, .72) * VH;
@@ -436,6 +440,14 @@ async function start() {
   [...flock].sort(() => Math.random() - .5).forEach((b, i) => { b.wait = 1 + i * (small ? .75 : .42) + R(0, .5); });
   flock.sort((a, b) => a.depth - b.depth);                          // small (far) ones behind
   let mx = -9999, my = -9999, now = 0, shown = want;
+  // The window changed size: a few more fly in, or the ones that no longer fit aren't replaced when they go
+  let refit = 0; addEventListener('resize', () => { clearTimeout(refit); refit = setTimeout(() => {
+    const w = crowd(); if (small || w === want) return; want = w; shown = level === 3 ? Math.ceil(w * .55) : w;
+    let own = flock.filter(b => b.kind !== 'nova' && !b.guest && !b.extra);
+    for (const b of flock) if (b.trim && own.length < w) { b.trim = b.extra = false; own.push(b); }
+    for (const b of own.slice(0, Math.max(0, own.length - w))) { if (b.wait > 0) flock.splice(flock.indexOf(b), 1); else b.trim = b.extra = true; }
+    for (let i = own.length; i < w; i++) { const b = hatch(null, false); b.wait = R(.5, 5); flock.push(b); }
+  }, 400); });
   const xy = e => { mx = e.clientX; my = e.clientY; }, gone = () => { mx = my = -9999; };
   addEventListener('pointermove', xy); document.documentElement.addEventListener('pointerleave', gone); addEventListener('blur', gone); addEventListener('pointercancel', gone);
   addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') gone(); });
@@ -460,11 +472,11 @@ async function start() {
 
   // ---------- The net: drag to scoop butterflies up, let go to set them down in a bunch, click the bunch to pop them all ----------
   const net = { on: false, a: 0, x: 0, y: 0, tx: 0, ty: 0, vx: 0, sx: 0, sy: 0, wx: 0, wy: 0, down: null, hold: null, queue: [], lit: 0, scale: .48, full: false };
-  const netR = () => clamp(Math.min(VW, VH) * .105, 54, 98) * net.scale, lift = e => e.pointerType === 'mouse' ? 0 : Math.max(48, netR() * .8);          // on a touch screen it floats above the finger
+  const netR = () => small ? clamp(Math.min(VW, VH) * .105, 54, 98) * net.scale : Math.max(28, clamp(Math.min(VW, VH) * .0835, 46, 180) * net.scale), lift = e => e.pointerType === 'mouse' ? 0 : Math.max(48, netR() * .8);          // on a touch screen it floats above the finger
   const near = (x, y) => net.hold && Math.hypot(x - net.hold.x, y - net.hold.y) < Math.max(50, netR() * 1.35);
   function release(b) { b.net = null; b.ease = 0; b.goalT = 0; b.near = false; }                                               // flies on the way it was already heading, smoothly up to its usual speed
   function letGo() { if (!net.hold) return; net.hold.list.forEach(release); net.hold = null; net.queue.length = 0; }
-  function toggleNet(on) { net.on = on; net.down = null; if (!on) letGo(); $('net').setAttribute('aria-pressed', on); }
+  function toggleNet(on) { net.on = on; net.down = null; if (!on) letGo(); net.plain = false; net.full = !!net.own; if (on && net.a < .1) net.scale = net.full ? 1 : .48; $('net').setAttribute('aria-pressed', on); dress(); }
   function netDown(e) {
     if (net.queue.length || net.down) return; try { cvs.setPointerCapture(e.pointerId); } catch {}
     net.down = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, touch: e.pointerType !== 'mouse' }; net.tx = e.clientX; net.ty = e.clientY - lift(e); if (net.down.touch) { net.x = net.tx; net.y = net.ty; }
@@ -487,7 +499,7 @@ async function start() {
   addEventListener('pointermove', e => { if (!net.on || (net.down && e.pointerId !== net.down.id)) return; net.tx = e.clientX; net.ty = e.clientY - lift(e); const d = net.down; if (d && !d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 7) { d.moved = true; if (net.hold && !near(d.x, d.y)) letGo(); if (net.hold) net.hold.mode = 'net'; else net.hold = { x: net.x, y: net.y, list: [], mode: 'net', t: 0 }; } });
   addEventListener('pointerup', e => netUp(e)); addEventListener('pointercancel', e => netUp(e, true));
   function stepNet(dt) {
-    net.scale += ((net.full ? 1 : .48) - net.scale) * Math.min(1, dt * 2.5); net.a += ((net.on ? 1 : 0) - net.a) * Math.min(1, dt * 7); if (net.a < .004 && !net.on && !net.hold) { net.a = 0; return; }
+    net.scale += ((net.full ? 1 : .48) - net.scale) * (net.on ? Math.min(1, dt * (net.plain ? 7 : 2.5)) : 0); net.a += ((net.on ? 1 : 0) - net.a) * Math.min(1, dt * 7); if (net.a < .004 && !net.on && !net.hold) { net.a = 0; return; }
     const r = netR(), ox = net.x, oy = net.y, k = Math.min(1, dt * 20); net.x += (net.tx - net.x) * k; net.y += (net.ty - net.y) * k;
     if (dt > 0) { const wantX = clamp(-(net.x - ox) / dt / r * .085, -.95, .95), wantY = clamp(-(net.y - oy) / dt / r * .085, -.95, .6); net.wx += ((wantX - net.sx) * 90 - net.wx * 9) * dt; net.wy += ((wantY - net.sy) * 90 - net.wy * 9) * dt; net.sx += net.wx * dt; net.sy += net.wy * dt; }
     const swept = (x, y) => { const ax = net.x - ox, ay = net.y - oy, t = clamp(((x - ox) * ax + (y - oy) * ay) / (ax * ax + ay * ay || 1)); return Math.hypot(x - ox - ax * t, y - oy - ay * t); };      // the whole path since the last frame, so a quick swipe misses nobody
@@ -535,8 +547,8 @@ async function start() {
   // Each kind keeps its own spacing. A new one looks for a gap close by; if there is none, the nearest of its kind grows a little taller and comes to the front instead
   const ROOM = { grass: 62, clock: 34, plume: 34, sapling: 32, torch: 22, flower: 16 }, family = f => f.shape.startsWith('sapling') ? 'sapling' : f.shape;
   // Nova's star sits just above the plants around it (not the whole garden), and stays there as they grow. Rain and pollen lift it too, but never far clear of its neighbours
-  const around = x => { const wide = clamp(Math.min(VW, VH) * .22, 110, 230); let t = VH * .22; for (const q of flowers) if (!q.old && q.shape !== 'star' && Math.abs(q.x - x) < wide) t = Math.max(t, q.goal + 24 * q.scale); return Math.min(t, VH * .72); };
-  const feed = (q, by) => { if (q.shape === 'star') { q.goal = Math.max(q.goal, Math.min(q.goal * by, around(q.x) + VH * .1)); return; } q.goal = Math.max(q.goal, Math.min(q.goal * by, q.top, VH * .55)); };                                      // rain and pollen make a plant a little taller for good, up to a limit
+  const around = x => { const wide = clamp(Math.min(VW, VH) * .22, 110, 230); let t = GH * .22; for (const q of flowers) if (!q.old && q.shape !== 'star' && Math.abs(q.x - x) < wide) t = Math.max(t, q.goal + 24 * q.scale); return Math.min(t, GH * .72); };
+  const feed = (q, by) => { if (q.shape === 'star') { q.goal = Math.max(q.goal, Math.min(q.goal * by, around(q.x) + GH * .1)); return; } q.goal = Math.max(q.goal, Math.min(q.goal * by, q.top, GH * .55)); };                                      // rain and pollen make a plant a little taller for good, up to a limit
   function plant(o) {
     const kin = flowers.filter(q => !q.old && family(q) === family(o)), wide = (ROOM[family(o)] || 0) * clamp(VH / 800, .8, 1.4), free = x => Math.min(1e4, ...kin.map(q => Math.abs(q.x - x)));
     let x = o.x; for (let k = 1; k <= 24 && free(x) < wide; k++) x = clamp(o.x + (k % 2 ? 1 : -1) * k * wide * .11, 24, VW - 24);
@@ -547,7 +559,7 @@ async function start() {
     flowers.push({ ...o, x, goal: o.h, top: o.h * 1.6, back: 0 });
   }
   function sprout(kind, x, small = 1) {
-    const G = GROWS[kind], star = G.shape === 'star', h = star ? around(x) + VH * R(.04, .055) : VH * R(...(G.tall || [.17, .3])) * small; plant({ kind, x, h, full: h, lean: star ? R(-.07, .07) : R(-.2, .2), g: 0, petal: small < 1 ? [...G.petal.slice(0, 3), G.petal[3] * small ** 1.1] : G.petal, shape: Array.isArray(G.shape) ? G.shape[Math.random() * G.shape.length | 0] : G.shape || 'flower', scale: (G.scale || 1) * small, pace: G.pace || 1.1, tune: R(0, 1) });
+    const G = GROWS[kind], star = G.shape === 'star', h = star ? around(x) + GH * R(.04, .055) : GH * R(...(G.tall || [.17, .3])) * small; plant({ kind, x, h, full: h, lean: star ? R(-.07, .07) : R(-.2, .2), g: 0, petal: small < 1 ? [...G.petal.slice(0, 3), G.petal[3] * small ** 1.1] : G.petal, shape: Array.isArray(G.shape) ? G.shape[Math.random() * G.shape.length | 0] : G.shape || 'flower', scale: (G.scale || 1) * small, pace: G.pace || 1.1, tune: R(0, 1) });
   }
   const dropSeed = (b, o) => { const x = b.px; fx.push({ kind: 'seed', from: b.kind, petal: GROWS[b.kind].petal, act: 0, dir: 0, speed: 0, px: x, py: b.py + b.size * .3, x0: x, vy: 20, fall: .3, bright: 1, spot: o && o.spot !== undefined ? o.spot : room(x), wob: R(0, 6), owed: 0, fade: 1, ...o }); };
   // Seeds that come a moment after the click: Ember's falling sparks (one takes root), Nova's star, and Dust's pollen, which copies the nearest plant
@@ -600,7 +612,8 @@ async function start() {
   const keepLuck = () => { try { localStorage.setItem(LUCK, JSON.stringify({ here })); } catch {} };
   function bring(wait, sp) { const n = hatch('nova', true, sp); if (sp) fetchWing(sp); else { here.push(n.sp.key); keepLuck(); } n.wait = wait; flock.push(n); }
   function roll(sp) { if (sp.kind === 'nova') { const i = here.indexOf(sp.key); if (i >= 0) here.splice(i, 1); keepLuck(); } else if (Math.random() < ODDS && BY.nova.some(s => !about().has(s))) bring(R(1.5, 4)); }
-  const rare = () => { net.full = have() === TOTAL; };              // the bigger net is the reward for all of them
+  const rare = () => { net.own = have() === TOTAL; net.full = net.own && !net.plain; dress(); };
+  function dress() { const b = $('net'), k = !net.on || !net.own ? '' : net.plain ? 'wood' : 'gold'; b.dataset.net = k; b.setAttribute('aria-label', k === 'gold' ? 'Golden net' : k === 'wood' ? 'Wooden net' : 'Butterfly net'); }              // the bigger net is the reward for all of them
   rare(); if (net.full) net.scale = 1; for (const k of here) bring(R(3, 7), BY.nova.find(s => s.key === k));
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(caught)); } catch {} };
 
@@ -650,11 +663,13 @@ async function start() {
     try { draw(); } finally { for (const [a, was] of own) { a.length = 0; for (const q of was) a.push(q); } net.a = a; net.hold = h; drawn = -1; }
   }
   addEventListener('resize', () => { if (reading) pose(true); });
+  const CHEAT = BY.sol.find(s => s.latin === 'Gonepteryx cleopatra').key, times = sp => { const n = caught[sp.key]; $('times').textContent = `${KINDS[sp.kind].name}, caught ${n === 1 ? 'once' : n.toLocaleString() + ' times'}`; };
+  function cheat() { for (const s of ALL) { caught[s.key] = (caught[s.key] || 0) + 1; feats.n[s.kind]++; } save(); rare(); tally(); times(reading); check(); sound('tap'); }
   function page(sp) {
     if (!sp && !reading) return; const was = reading; reading = sp; $('log').inert = !sp; for (const id of ['plates', 'top', 'credit']) $(id).inert = !!sp;
     if (!sp) { stage = null; document.body.classList.remove('reading'); cells[was.key][0].focus({ preventScroll: true }); return; }
     const n = caught[sp.key]; $('card').style.setProperty('--c', rgb(sp.kind)); $('shot').src = PLATE(sp.key); $('shot').alt = sp.name; $('name').textContent = sp.name; $('latin').textContent = sp.latin; $('recolour').hidden = sp.key !== 'hyalinus' && sp.key !== 'parhassus';
-    $('fact').textContent = sp.log[4]; $('about').textContent = notes(sp); $('times').textContent = `${KINDS[sp.kind].name}, caught ${n === 1 ? 'once' : n.toLocaleString() + ' times'}`; $('log').scrollTop = 0; pose(false); document.body.classList.add('reading'); $('done').focus({ preventScroll: true });
+    $('fact').textContent = sp.log[4]; { const [a, b] = sp.key === CHEAT ? notes(sp).split(/(?<= to )7(?=\scm)/) : [notes(sp)]; $('about').textContent = a; if (b !== undefined) { const q = el('span', '', '7'); q.style.cssText = 'padding:8px;margin:-8px;-webkit-tap-highlight-color:transparent'; q.addEventListener('pointerdown', e => e.preventDefault()); q.addEventListener('click', cheat); $('about').append(q, b); } } times(sp); $('log').scrollTop = 0; pose(false); document.body.classList.add('reading'); $('done').focus({ preventScroll: true });
   }
   let open = false, since = 0; const resting = () => open && performance.now() - since > 500;      // the garden waits while the gallery covers it
   function atlas(on) {
@@ -678,7 +693,7 @@ async function start() {
   $('keep').addEventListener('click', () => { sound('cancel'); asking(false); }); $('erase').addEventListener('click', () => { if ($('release').classList.contains('on')) setFree(); });
   $('clear').addEventListener('click', () => { const on = !$('sure').classList.contains('on'); sound(on ? 'tap' : 'cancel'); sure(on); });
   $('no').addEventListener('click', () => { sound('cancel'); sure(false); }); $('yes').addEventListener('click', () => { if (!$('sure').classList.contains('on')) return; sound('clear'); sure(false); clearGarden(); });
-  $('net').addEventListener('click', e => { sure(false); if (!net.on) { const q = $('net').getBoundingClientRect(); net.x = net.tx = e.clientX || q.left; net.y = net.ty = (e.clientY || q.top) + (small ? 90 : 0); } sound(net.on ? 'netOff' : 'netOn'); toggleNet(!net.on); });
+  $('net').addEventListener('click', e => { sure(false); if (net.on && net.own && !net.plain) { net.down = null; letGo(); net.plain = true; net.full = false; dress(); sound('netOn', { rate: 1.12 }); return; } if (!net.on) { const q = $('net').getBoundingClientRect(); net.x = net.tx = e.clientX || q.left; net.y = net.ty = (e.clientY || q.top) + (small ? 90 : 0); } sound(net.on ? 'netOff' : 'netOn'); toggleNet(!net.on); });
   gardenSounds(); backgroundMusic(); volume($('sound')); soundLink($('back'), 'back');
   addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (reading) { shutPage(); return; } if ($('release').classList.contains('on')) { asking(false); return; } if (open) { sound('open'); atlas(false); return; } if (panel) { sound('open'); showFeats(false); return; } toggleNet(false); sure(false); });
   addEventListener('pointerdown', e => { if (!e.target.closest('#sure, #clear')) sure(false); if (!e.target.closest('#release, #free')) asking(false); });
@@ -814,8 +829,8 @@ async function start() {
   check(true);
   // ---------- Seven cages on leafy strings: carry a butterfly over with the net, wait a moment, let go. Click one to let it out ----------
   const CAGES = 'iconotypes-cages', cages = Array.from({ length: 7 }, (_, i) => ({ i, b: null, in: 1, a: 0, v: 0, lit: 0, open: 0, tint: 0, hue: [.36, .84, .79] })), hung = { k: 1, small: false };
-  let armed = null, over = null, dwell = 0, fin = null;
-  caged = () => cages.filter(c => c.b).map(c => c.b); const keepCages = () => { try { localStorage.setItem(CAGES, JSON.stringify(cages.map(c => c.b && !c.gone ? c.b.sp.key : null))); } catch {} };
+  let armed = null, over = null, dwell = 0, theme = null, placed = -1;
+  caged = () => cages.filter(c => c.b).map(c => c.b); const keepCages = () => { try { localStorage.setItem(CAGES, JSON.stringify(cages.map(c => c.b ? c.b.sp.key : null))); } catch {} };
   {                                                                 // one cage: five petal arches, a ring, a small flower on top. Points are x, y, which side (front or back), seed, brightness, how white
     const o = [], H = 102, W = 34, r = u => u < .42 ? W * Math.pow(Math.sin(u / .42 * Math.PI / 2), .8) : W, P = (A, u, a = 1, k = 1) => { const z = Math.sin(A), q = r(u) * k; o.push(Math.cos(A) * q + R(-.3, .3), 6 + u * H + z * q * .19 + R(-.3, .3), z >= 0 ? 1 : -1, Math.random(), (z >= 0 ? .95 : .34) * a, z >= 0 ? .36 : 0); };
     for (let k = 0; k < 5; k++) { const c = k * 1.25664 + 1.5708; for (const d of [-1, 1]) for (let i = 0; i < 92; i++) { const t = Math.random(); P(c + d * .62832 * Math.pow(Math.sin(Math.min(1, t * 1.5) * 1.5708), .75), .2 + .8 * t); } for (let i = 0; i < 20; i++) P(c, R(0, .2), .9); }
@@ -825,9 +840,9 @@ async function start() {
   }
   // Evenly across, at very different heights; on a narrow screen they are smaller and start below the buttons
   function hang() {
-    const slim = VW < 900, m = slim ? Math.max(31, VW * .08) : Math.max(190, VW * .146), gap = (VW - 2 * m) / 6, k = Math.min(gap / 97, VH / 620, slim ? 1 : Math.max(1, Math.min(1.25, VH / 800))), H = Math.max(VH, 360); hung.k = k; hung.small = k < .75; const o = [], push = (x, y, a) => o.push(x, y, 1, Math.random(), a, .1);
+    const slim = VW < 900, m = slim ? Math.max(31, VW * .08) : Math.max(190, VW * .146), gap = (VW - 2 * m) / 6, k = Math.min(gap / 97, VH / 620, slim ? 1 : Math.max(1, Math.min(1.25, VH / 800))) * (slim ? 1 : .75 + .25 * airy), H = Math.max(VH, 360); hung.k = k; hung.small = k < .75; const o = [], push = (x, y, a) => o.push(x, y, 1, Math.random(), a, .1);
     cages.forEach((c, i) => {
-      c.x = m + gap * i; c.top = slim ? 50 : 0; c.L = (slim ? [.1, .028, .187, .069, .233, .044, .141] : [.217, .076, .375, .147, .454, .055, .292])[i] * H; c.from = o.length / 6; const leaf = k < .75 ? 8.5 : 15, f = v => slim ? Math.min(1, v / 22) : 1;
+      c.x = m + gap * i; c.top = slim ? 50 : 0; c.L = (slim ? [.1, .028, .187, .069, .233, .044, .141] : [.217, .076, .375, .147, .454, .055, .292])[i] * H * (slim ? 1 : .8 + .2 * airy); c.from = o.length / 6; const leaf = slim ? (k < .75 ? 8.5 : 15) : 15 * Math.min(1, k + .1), f = v => slim ? Math.min(1, v / 22) : 1;
       for (let v = 0; v < c.L; v += 1.5) push(R(-.4, .4) + Math.sin((c.L - v) * .021) * 3.2 * Math.min(1, (c.L - v) / 60) * Math.cos(i * 1.7), v, .55 * f(v));
       let n = i; for (let v = c.L - leaf; v > leaf * .6; v -= leaf * 1.53 * R(.88, 1.12)) { const s = n++ % 2 ? 1 : -1, l = leaf * R(.88, 1.08), x = Math.sin((c.L - v) * .021) * 3.2 * Math.min(1, (c.L - v) / 60) * Math.cos(i * 1.7); for (let j = 0; j < l * 2.8; j++) { const u = Math.random(), w = Math.sin(u * Math.PI) * l * .2 * (Math.random() < .5 ? 1 : -1); push(x + .88 * s * l * u - .45 * w, v + .45 * l * u + .88 * s * w, .52 * f(v)); } }
       c.to = o.length / 6;
@@ -836,13 +851,13 @@ async function start() {
   }
   hang(); addEventListener('resize', hang);
   const lean = c => c.a + (reduced ? 0 : Math.sin(now * .55 + c.i * 1.9) * .014), spot = (c, x, y) => { const s = Math.sin(lean(c)), q = Math.cos(lean(c)); return [c.x + x * q - y * s, c.top + x * s + y * q]; }, heart = c => spot(c, 0, c.L + 62 * hung.k);
-  const cageAt = (x, y) => fin ? null : cages.find(c => { if (!c.b || c.in < 1) return false; const [cx, cy] = heart(c); return Math.abs(x - cx) < Math.max(20, 38 * hung.k) && Math.abs(y - cy) < 58 * hung.k; }) || null;
-  function settle(c, b) { c.b = b; c.gone = false; b.net = null; b.act = -1; b.ice = b.lit = b.warm = 0; b.leave = 0; b.free = false; }
+  const cageAt = (x, y) => cages.find(c => { if (!c.b || c.in < 1) return false; const [cx, cy] = heart(c); return Math.abs(x - cx) < Math.max(20, 38 * hung.k) && Math.abs(y - cy) < 58 * hung.k; }) || null;
+  function settle(c, b) { c.b = b; b.net = null; b.act = -1; b.ice = b.lit = b.warm = 0; b.leave = 0; b.free = false; }
   // Letting go of the net over a lit cage: the first goes in there, any others into the nearest empty ones
   function stash() {
     const h = net.hold, c0 = armed; if (!c0 || !h || h.mode !== 'net' || !h.list.length) return false; armed = over = null; dwell = 0; const [x0, y0] = heart(c0), dist = c => { const [x, y] = heart(c); return Math.hypot(x - x0, y - y0); }, free = cages.filter(c => !c.b).sort((a, b) => dist(a) - dist(b)); let n = caged().length;
     h.list.splice(0, free.length).forEach((b, i) => {
-      const c = free[i]; flock.splice(flock.indexOf(b), 1); settle(c, b); if (b.kind === 'nova') { const k = here.indexOf(b.sp.key); if (k >= 0) here.splice(k, 1); keepLuck(); } else if (!b.extra) { const next = hatch(null, b.rank === 0); next.wait = R(3, 6); flock.push(next); }
+      const c = free[i]; flock.splice(flock.indexOf(b), 1); settle(c, b); placed = c.i; if (b.kind === 'nova') { const k = here.indexOf(b.sp.key); if (k >= 0) here.splice(k, 1); keepLuck(); } else if (!b.extra) { const next = hatch(null, b.rank === 0); next.wait = R(3, 6); flock.push(next); }
       c.in = -i * .12; c.sx = b.px; c.sy = b.py; c.s0 = b.size; sound('scoop', { i: n++ * 2, pan: side(b), wait: i * .12 });
     });
     if (h.list.length > 1) { h.mode = 'bunch'; h.t = 7; h.riding = false; } else letGo(); keepCages(); noteCages(); return true;
@@ -858,56 +873,59 @@ async function start() {
   }
   try { const o = JSON.parse(localStorage.getItem(CAGES) || '[]'); localStorage.removeItem('iconotypes-since'); cages.forEach((c, i) => { const sp = ALL.find(s => s.key === o[i]); if (sp) { fetchWing(sp); settle(c, hatch(sp.kind, true, sp)); } }); } catch {}
   { const kept = new Set(caged().map(b => b.sp)); for (const b of flock) if (kept.has(b.sp)) restock(b, b.wait); }
-  // The most species of each type caged at once. The seventh only counts when the finale starts, so the note comes with it
+  // The most species of each type caged at once. The seventh only counts when the garden takes on the type's colours, so the note comes with it
   function noteCages(max = 6) { const by = {}; for (const b of caged()) (by[b.kind] ||= new Set()).add(b.sp); for (const k in by) top('cage' + k, Math.min(max, by[k].size)); }
   noteCages();
-  function openCages() { fin = null; for (const c of cages) if (c.b) { const b = c.b; c.b = null; c.v += R(-.6, .6); Object.assign(b, { guest: true, wait: 0, tilt: R(-.5, .5), dir: -1.57 + R(-.6, .6), x: b.px, y: b.py, extra: true }); flock.push(b); } keepCages(); }
-  // All seven species of one type at once: they go together, each type in its own way, and it counts as that type's full set
+  function openCages() { for (const c of cages) if (c.b) { const b = c.b; c.b = null; c.v += R(-.6, .6); Object.assign(b, { guest: true, wait: 0, tilt: R(-.5, .5), dir: -1.57 + R(-.6, .6), x: b.px, y: b.py, extra: true }); flock.push(b); } keepCages(); }
+  // All seven species of one type at once: they stay where they are, and the cages and the garden take on that type's colours for as long as all seven are in.
+  // hue: the cages · low: the glow behind the plants · high: a second one at the top · mix: 1 a gradient down the cage, 2 a prism
+  const MOODS = {
+    dust: { hue: [1, .9, .66], low: [86, 73, 46] }, crystal: { hue: [.8, .9, 1], low: [92, 40, 78], high: [12, 60, 66], mix: 2 }, sol: { hue: [1, .62, .14], low: [104, 64, 8] }, bloom: { hue: [1, .42, .66], low: [92, 26, 58] },
+    frost: { hue: [.42, .74, 1], low: [18, 68, 100] }, ember: { hue: [1, .27, .1], low: [98, 22, 8] }, leaf: { hue: [.42, .86, .3], low: [22, 68, 26] }, rain: { hue: [.2, .46, 1], low: [10, 32, 88] },
+    snow: { hue: [.95, .97, 1], low: [78, 88, 102] }, mist: { hue: [.5, .45, .63], low: [50, 50, 64] }, twin: { hue: [.68, .5, 1], low: [52, 34, 106], high: [52, 34, 106] }, nova: { hue: [.36, .84, .79], low: [48, 18, 84], high: [8, 46, 44], mix: 1 },
+  }, PURPLE = [.62, .3, 1], mood = { k: null, a: 0 };
   const dusting = (x, y, c, n, v) => { for (let k = 0; k < n; k++) { const a = R(0, 6.2832), q = R(.15, 1) * v; tr.set([x + R(-6, 6), y + R(-6, 6), Math.cos(a) * q, Math.sin(a) * q, ...(k % 3 ? c : [.95, .97, 1]), now + R(0, .2)], ti++ % TN * 8); } tDirty = true; };
-  function blow(c, o = {}) {
-    const b = c.b; if (!b) return; c.b = null; c.gone = false; c.lit = 1.3; c.v += R(-1, 1); Object.assign(b, { extra: true, many: true, act: -1, ice: 0, hit: [0, 0], dir: R(-2.8, -.3), speed: Math.min(VW, VH) * R(.1, .35), size: base() * .95, depth: Math.min(b.depth, 1.05) }, o); dusting(b.px, b.py, KINDS[b.kind].speck, 26, 90);
-    if (b.kind === 'sol' || b.kind === 'twin') dropSeed(b); if (b.kind !== 'sol') pop(b); found(b.sp);
+  const fullSet = () => { const k = cages[0].b && cages[0].b.kind; return k && cages.every(c => c.b && c.in === 1 && c.b.fade > .9 && c.b.kind === k) && new Set(caged().map(b => b.sp)).size === 7 ? k : null; };
+  function stepMood(dt) {
+    const k = fullSet();
+    if (theme && k !== theme) { theme = null; document.body.classList.remove('mood'); }
+    if (k && !theme && !freeing && !open) {                           // the colour starts at the cage that was filled last and runs outwards; on a later visit it is simply there
+      theme = mood.k = k; const from = placed < 0 ? 3 : placed; cages.forEach(c => { c.theme = k; c.after = Math.abs(c.i - from) * (placed < 0 ? 0 : .17); c.told = placed < 0; }); document.body.classList.add('mood'); noteCages(7); if (placed >= 0) sound('level', { vol: .5 }); check(); placed = -1;
+    }
+    mood.a = clamp(mood.a + (theme ? dt / 2.8 : -dt / 2)); if (!mood.a) mood.k = theme;
+    for (const c of cages) {
+      if (theme && (c.after -= dt) > 0) continue; c.cheer = Math.max(0, (c.cheer || 0) - dt / 1.6);
+      if (theme && !c.told) { c.told = true; c.cheer = 1; c.lit = 1; c.v += R(-.5, .5); if (!reduced) dusting(c.b.px, c.b.py, c.i % 2 && MOODS[theme].mix === 1 ? PURPLE : MOODS[theme].hue, 16, 60); }
+      c.tint = clamp(c.tint + (theme ? dt / .7 : -dt / 1.2)); if (!c.tint) c.theme = null;
+    }
   }
-  const SHOWS = {
-    dust: at => cages.forEach(c => at(.6, () => blow(c))),
-    crystal: at => cages.forEach((c, i) => at(.5 + i * .11, () => blow(c))),
-    sol: at => { at(.2, () => { fin.sun = true; }); at(3, () => { fin.sun = false; }); cages.forEach((c, i) => at(3.6 + i * .08, () => blow(c))); },
-    bloom: at => { cages.forEach((c, i) => at(.5 + i * .09, () => blow(c))); at(1.4, () => flowers.forEach(q => feed(q, 1.12))); },
-    frost: at => { cages.forEach((c, i) => at(.25 + Math.abs(i - 3) * .3, () => { c.b.ice = 1; c.lit = 1.2; c.cold = true; dusting(c.b.px, c.b.py, [.7, .88, 1], 18, 34); })); cages.forEach((c, i) => at(2.1 + i * .03, () => { c.cold = false; blow(c); })); },
-    ember: at => cages.forEach((c, i) => { const d = cages[i + 1]; at(.5 + i * .22, () => { const [x, y] = heart(c); blow(c); if (d) { const [u, v] = heart(d); for (let k = 0; k < 40; k++) { const q = k / 40; tr.set([x + (u - x) * q, y + (v - y) * q - Math.sin(q * Math.PI) * 26, R(-9, 9), R(-20, 4), ...(k % 3 ? KINDS.ember.speck : [1, .8, .4]), now + q * .2], ti++ % TN * 8); } tDirty = true; } }); }),
-    leaf: at => cages.forEach((c, i) => at(.5 + i * .07, () => { c.v -= 2.4; blow(c, { dir: R(-.25, .1), speed: VW * R(.35, .6) }); })),
-    rain: at => cages.forEach(c => at(.6, () => blow(c, { speed: 0 }))),
-    snow: at => cages.forEach(c => at(R(.4, 1.3), () => blow(c))),
-    mist: at => cages.forEach(c => at(.6, () => blow(c, { speed: 20 }))),
-    twin: at => cages.forEach((c, i) => at(.5 + Math.abs(i - 3) * .13, () => blow(c))),
-    nova: at => cages.forEach((c, i) => at(.5 + i * .17, () => blow(c))),
-  };
-  function finale(kind) {
-    fin = { kind, t: 0, todo: [], sun: false }; SHOWS[kind]((t, go) => fin.todo.push({ t, go })); fin.todo.sort((a, b) => a.t - b.t); const list = caged(); armed = over = null; noteCages(7); noteNet(list);
-    for (const c of cages) { c.gone = true; c.hue = KINDS[kind].speck; } keepCages(); sound('level', { vol: .5 }); sound(kind, { vol: .55, wait: kind === 'sol' ? .2 : kind === 'frost' ? 2 : .55 });
+  // The glow behind everything
+  function drawMood() {
+    if (!mood.k || mood.a <= 0 || stage) return; const m = MOODS[mood.k], e = mood.a * mood.a * (3 - 2 * mood.a) / 255, u = use('mood'); gl.uniform3fv(u.uLow, m.low.map(v => v * .46 * e)); gl.uniform3fv(u.uHigh, (m.high || [0, 0, 0]).map(v => v * .42 * e)); gl.bindVertexArray(vMood); gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
+  const hueOfCage = c => [.36, .84, .79].map((v, j) => v + ((c.theme ? MOODS[c.theme].hue[j] : v) - v) * c.tint);
+  const vMood = gl.createVertexArray();
   function stepCages(dt) {
     const k = hung.k, h = net.hold; let best = null; const lamps = flock.filter(b => b.kind === 'sol' && b.act >= 0 && b.act < 7.4).length; if (lamps > (feats.top.sols || 0)) { top('sols', lamps); check(); }
     if ((hung.look = (hung.look || 0) - dt) < 0) { hung.look = .5; if (!feats.done.thumb && growing() === 12) check(); }
-    if (!fin && net.down && net.down.moved && h && h.mode === 'net' && h.list.length) { const r = netR(), x = (net.x + h.x) / 2, y = (net.y + h.y) / 2; let bd = 1; for (const c of cages) if (!c.b) { const [cx, cy] = heart(c), d = Math.hypot((x - cx) / (44 * k + r * .32), (y - cy) / (60 * k + r * .32)); if (d < bd) { bd = d; best = c; } } }
+    if (net.down && net.down.moved && h && h.mode === 'net' && h.list.length) { const r = netR(), x = (net.x + h.x) / 2, y = (net.y + h.y) / 2; let bd = 1; for (const c of cages) if (!c.b) { const [cx, cy] = heart(c), d = Math.hypot((x - cx) / (44 * k + r * .32), (y - cy) / (60 * k + r * .32)); if (d < bd) { bd = d; best = c; } } }
     if (best !== over) { over = best; dwell = 0; armed = null; } else if (over && !armed && (dwell += dt) > .5) { armed = over; armed.v += .12; sound('scoop', { i: 5, vol: .7, pan: over.x / VW * 2 - 1 }); }
     for (const c of cages) {
-      c.v += (-c.a * 7 - c.v * .8) * dt; c.a += c.v * dt * .12; const want = c === armed ? 1 : c === over ? .25 + .35 * dwell / .5 : fin && c.b ? .5 : 0; c.lit += (want - c.lit) * Math.min(1, dt * (want > c.lit ? 9 : 2.2)); c.open += ((c === armed || (c.b && c.in < .8) ? 1 : 0) - c.open) * Math.min(1, dt * 8); c.tint += ((fin ? 1 : 0) - c.tint) * Math.min(1, dt * (fin ? 5 : 1.2));
+      c.v += (-c.a * 7 - c.v * .8) * dt; c.a += c.v * dt * .12; const want = c === armed ? 1 : c === over ? .25 + .35 * dwell / .5  : 0; c.lit += (want - c.lit) * Math.min(1, dt * (want > c.lit ? 9 : 2.2)); c.open += ((c === armed || (c.b && c.in < .8) ? 1 : 0) - c.open) * Math.min(1, dt * 8);
       const b = c.b; if (!b) continue; if (wing[b.sp.i] === 2) b.fade = Math.min(1, b.fade + dt * 2.5); b.T += dt; const was = c.in; if (c.in < 1) c.in = Math.min(1, c.in + dt / .75); const e = clamp(c.in), q = e * e * (3 - 2 * e), slow = reduced ? .4 : 1;
-      const [tx, ty] = spot(c, Math.sin(b.T * .7 + b.wob) * 6 * k, c.L + (69 + Math.sin(b.T * 1.1 + b.wob * 2) * 5) * k); if (was < 1 && c.in === 1) c.v += (b.px > c.x ? 1 : -1) * .5; const px = b.px, py = b.py;
-      b.px = b.x = q < 1 ? c.sx + (tx - c.sx) * q : tx; b.py = b.y = q < 1 ? c.sy + (ty - c.sy) * q - Math.sin(q * Math.PI) * 18 * k : ty; b.size = q < 1 ? c.s0 + (44 * k - c.s0) * q : 44 * k; b.reach = 62 * k;
-      const aim = -Math.PI / 2 + Math.sin(b.T * .6 + b.wob) * .24; b.dir += wrap(aim - b.dir) * Math.min(1, dt * 4); b.head = -b.dir - Math.PI / 2; b.phase += dt * (b.ice > 0 ? 0 : q < 1 ? 13 : 3.2 + 4.5 * Math.max(0, Math.sin(b.T * .45 + b.wob)) + (fin ? 9 : 0)) * slow; b.a = .42 + .62 * Math.sin(b.phase); b.rx = .28; b.ry = .15 * Math.sin(b.T * 1.1 + b.wob); b.speed = 0; b.turn = 0;
-      if (b.kind === 'sol') { b.lit += ((fin && fin.sun ? 1 : 0) - b.lit) * Math.min(1, dt * 2.2); b.reach = (62 + 250 * b.lit) * k; }
+      const [tx, ty] = spot(c, Math.sin(b.T * .7 + b.wob) * (b.kind === 'nova' ? 3 : 6) * k, c.L + (69 + Math.sin(b.T * 1.1 + b.wob * 2) * 5) * k); if (was < 1 && c.in === 1) c.v += (b.px > c.x ? 1 : -1) * .5; const px = b.px, py = b.py;
+      b.px = b.x = q < 1 ? c.sx + (tx - c.sx) * q : tx; b.py = b.y = q < 1 ? c.sy + (ty - c.sy) * q - Math.sin(q * Math.PI) * 18 * k : ty; { const s = (b.kind === 'nova' ? 60 : 44) * k; b.size = q < 1 ? c.s0 + (s - c.s0) * q : s; } b.reach = 62 * k;
+      const aim = -Math.PI / 2 + Math.sin(b.T * .6 + b.wob) * .24; b.dir += wrap(aim - b.dir) * Math.min(1, dt * 4); b.head = -b.dir - Math.PI / 2; b.phase += dt * (b.ice > 0 ? 0 : q < 1 ? 13 : 3.2 + 4.5 * Math.max(0, Math.sin(b.T * .45 + b.wob)) + 9 * (c.cheer || 0)) * slow; b.a = .42 + .62 * Math.sin(b.phase); b.rx = .28; b.ry = .15 * Math.sin(b.T * 1.1 + b.wob); b.speed = 0; b.turn = 0;
+      if (b.kind === 'sol') { b.lit += -b.lit * Math.min(1, dt * 2.2); b.reach = (62 + 250 * b.lit) * k; }
     }
-    if (fin) { fin.t += dt; while (fin.todo.length && fin.todo[0].t <= fin.t) fin.todo.shift().go(); if (!fin.todo.length) { fin = null; keepCages(); } }
-    else if (cages.every(c => c.b && c.in === 1 && c.b.fade > .9 && c.b.kind === cages[0].b.kind) && new Set(caged().map(b => b.sp)).size === 7 && !freeing && !open) finale(cages[0].b.kind);
+    stepMood(dt);
   }
   function drawCages(side) {
     const u = use('cage'); gl.uniform1f(u.uFine, hung.small ? .8 : 1);
     for (const c of cages) {
-      const t = c.tint, col = [.36, .84, .79].map((v, j) => v + (c.hue[j] - v) * t); gl.uniform3fv(u.uHue, col); gl.uniform4f(u.uB, 0, 0, c.lit * .4, 0); gl.uniform4f(u.uA, c.x, c.top, 1, lean(c));
+      const m = MOODS[c.theme] || {}, mix = m.mix || 0, two = v => gl.uniform4f(u.uHue2, ...PURPLE, v); gl.uniform3fv(u.uHue, hueOfCage(c)); gl.uniform1f(u.uTint, c.tint); two(mix === 2 ? 2 : 0); gl.uniform4f(u.uB, 0, 0, c.lit * .4, 0); gl.uniform4f(u.uA, c.x, c.top, 1, lean(c));
       if (side < 0) { gl.bindVertexArray(hung.sv); gl.drawArrays(gl.POINTS, c.from, c.to - c.from); }
-      gl.uniform4f(u.uA, c.x, c.top, hung.k, lean(c)); gl.uniform4f(u.uB, c.L, c.open, c.lit, side); gl.bindVertexArray(hung.vao); gl.drawArrays(gl.POINTS, 0, hung.n);
+      two(mix); gl.uniform4f(u.uA, c.x, c.top, hung.k, lean(c)); gl.uniform4f(u.uB, c.L, c.open, c.lit, side); gl.bindVertexArray(hung.vao); gl.drawArrays(gl.POINTS, 0, hung.n);
     }
   }
 
@@ -946,15 +964,17 @@ async function start() {
   }
   const short = v => Math.round(v * 1e4) / 1e4;
   function keepGarden() {
-    const s = JSON.stringify(flowers.filter(f => !f.old).map(f => [f.kind, f.shape, short(f.x / VW), short(f.goal / VH), short(f.full / VH), short(f.top / VH), short(f.lean), f.petal.map(short), short(f.scale), f.pace, f.young ? 1 : 0, Object.keys(f.others || {})]));
+    const s = JSON.stringify(flowers.filter(f => !f.old).map(f => [f.kind, f.shape, short(f.x / VW), short(f.goal / GH), short(f.full / GH), short(f.top / GH), short(f.lean), f.petal.map(short), short(f.scale), f.pace, f.young ? 1 : 0, Object.keys(f.others || {})]));
     if (s !== kept) try { kept = s; localStorage.setItem(PLOT_KEY, s); } catch {}
   }
   for (const [on, k] of [[window, 'pagehide'], [document, 'visibilitychange']]) on.addEventListener(k, () => { if (k === 'pagehide' || document.hidden) keepGarden(); });
   try {                                                             // last time's garden grows back as the page opens
     for (const [kind, shape, x, goal, full, up, lean, petal, scale, pace, young, others] of JSON.parse(localStorage.getItem(PLOT_KEY) || '[]')) if (beds[shape] && KINDS[kind] && petal.length === 4 && [x, goal, full, up, lean, scale, pace].every(Number.isFinite))
-      flowers.push({ kind, shape, x: clamp(x) * VW, h: goal * VH, goal: goal * VH, full: full * VH, top: up * VH, lean, petal, scale, pace, young: !!young, others: others.length ? Object.fromEntries(others.map(k => [k, 1])) : null, g: 0, old: false, back: 0, tune: R(0, 1) });
+      flowers.push({ kind, shape, x: clamp(x) * VW, h: goal * GH, goal: goal * GH, full: full * GH, top: up * GH, lean, petal, scale, pace, young: !!young, others: others.length ? Object.fromEntries(others.map(k => [k, 1])) : null, g: 0, old: false, back: 0, tune: R(0, 1) });
   } catch {}
 
+  // The window changed size: the plants keep their place and their share of the height (phones only change height as the address bar hides, so nothing moves there)
+  let plotW = VW, plotH = GH; addEventListener('resize', () => { const a = VW / plotW, b = GH / plotH; if (small || (a === 1 && b === 1)) return; plotW = VW; plotH = GH; for (const f of flowers) { f.x *= a; f.h *= b; f.goal *= b; f.full *= b; f.top *= b; f.g = Math.min(f.g, .99); } });
   // ---------- Loop ----------
   const use = k => { gl.useProgram(progs[k].p); const u = progs[k].u; gl.uniform2f(u.uView, VW, VH); if (u.uDpr) gl.uniform1f(u.uDpr, dpr); if (u.uTime) gl.uniform1f(u.uTime, now); return u; };
   const lightU = new Float32Array(32), iceU = new Float32Array(18); let last = performance.now(), sum = 0, n = 0, slow = 0;
@@ -1005,7 +1025,7 @@ async function start() {
     for (let i = fx.length; i--;) if (fx[i].act > FX[fx[i].kind][0]) fx.splice(i, 1);
     for (let i = flowers.length; i--;) { const q = flowers[i]; q.g += q.old ? -dt * 1.3 : (q.g > .999 ? 0 : (1 - q.g) * Math.min(1, dt * q.pace)); if (q.g < 0) flowers.splice(i, 1); }
     const front = clamp(VW / 34, 14, 60); let later = 0; settling = false;
-    for (let i = flowers.length; i--;) { const q = flowers[i]; if (q.old) continue; if (q.shape === 'star') q.goal = Math.max(q.goal, around(q.x) + VH * .04); const t = q.shape === 'star' ? 0 : clamp((later++ - front) / front), d = t - q.back, u = q.goal - q.h; if (Math.abs(d) > .004) { q.back += d * Math.min(1, dt * .8); settling = true; } if (Math.abs(u) > .2) { q.h += u * Math.min(1, dt * .9); settling = true; } }
+    for (let i = flowers.length; i--;) { const q = flowers[i]; if (q.old) continue; if (q.shape === 'star') q.goal = Math.max(q.goal, around(q.x) + GH * .04); const t = q.shape === 'star' ? 0 : clamp((later++ - front) / front), d = t - q.back, u = q.goal - q.h; if (Math.abs(d) > .004) { q.back += d * Math.min(1, dt * .8); settling = true; } if (Math.abs(u) > .2) { q.h += u * Math.min(1, dt * .9); settling = true; } }
     flock.forEach(b => {
       const stay = shown === want || b.rank * want < shown;
       if (b.wait > 0) { if (freeing && !b.guest || !stay || (b.wait -= dt) > 0) return; if (wing[b.sp.i] !== 2) { fetchWing(b.sp); b.wait = .25; return; } arrive(b); if (b.guest) { b.x = b.px = b.from * VW; b.y = b.py = VH + b.size * .9; b.dir = -Math.PI / 2 + b.tilt + R(-.5, .5); } }          // not here yet
@@ -1043,7 +1063,7 @@ async function start() {
   const LOW = ['grass'], BLOOMS = ['flower', 'torch', 'clock', ...SAPLINGS];      // these share the same strip of the screen
   let drawn = 0, wasWet = false;
   function draw() {
-    gl.viewport(0, 0, cvs.width, cvs.height); gl.clearColor(4 / 255, 5 / 255, 7 / 255, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); ADD();
+    gl.viewport(0, 0, cvs.width, cvs.height); gl.clearColor(4 / 255, 5 / 255, 7 / 255, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); ADD(); drawMood();
     const here = (stage ? [] : [...flock, ...caged()]).filter(b => b.fade > .02), sols = here.filter(b => b.kind === 'sol'), unit = clamp(Math.min(VW, VH) / 800, .72, 1.5), vm = Math.min(VW, VH); let u, i = 0;
     for (const f of fx) if (f.kind === 'nova') { u = use('stars'); gl.uniform4f(u.uA, f.px, f.py, 0, 0); gl.uniform1f(u.uT, f.act); gl.bindVertexArray(vStars); gl.drawArrays(gl.POINTS, 0, SN); }
     const stars = flowers.filter(f => f.shape === 'star' && f.g > .3).slice(-12); for (const f of stars) { const up = f.h * f.g, x = f.x + f.lean * f.h * f.g * f.g; f.hy = VH + 4 - up; f.hx = x + (Math.sin(now * .7 + x * .006 + 2) * .06 + Math.sin(now * 1.7 + x * .013) * .02) * (1 - icing(f.x)) * up * up / (VH * .5) / (1 + 2.2 * up * up / (VH * VH)); }        // where each star's head is
@@ -1076,7 +1096,7 @@ async function start() {
     for (const f of fx) if (i < MAX) { if (f.kind === 'ember') glow(f.px, f.py - 14 * unit, vm * .2, clamp(f.act * 3) * clamp((2.3 - f.act) * .8) * .2, [1, .42, .14]); if (f.kind === 'frost') glow(f.px, f.py, vm * .29 * (1 - Math.exp(-f.act * 5)), clamp(1 - f.act / 1.3) * .24, [.45, .75, 1]); if (f.kind === 'nova') glow(f.px, f.py, vm * (.1 + .5 * (1 - Math.exp(-f.act * 3))), clamp(1 - f.act / 1.4) * (f.many ? .15 : .5), [.7, .62, 1]); }
     if (net.hold && net.hold.mode === 'bunch' && !net.queue.length && i < MAX) glow(net.hold.x, net.hold.y, netR() * 2.1, .13 * clamp(net.hold.t) * (.85 + .15 * Math.sin(now * 4)), [.5, .85, .85]);
     if (net.a > 0 && i < MAX) glow(net.x, net.y, netR() * 2, .13 * net.a * clamp((net.scale - .48) / .52), [1, .76, .36]);
-    if (!stage) for (const c of cages) if (i < MAX) { const [x, y] = heart(c); glow(x, y, 74 * hung.k, .06 + .16 * c.lit, [.36, .84, .79].map((v, j) => v + (c.hue[j] - v) * c.tint)); }
+    if (!stage) for (const c of cages) if (i < MAX) { const [x, y] = heart(c); glow(x, y, 74 * hung.k, .06 + .16 * c.lit, hueOfCage(c)); }
     use('halo'); gl.bindBuffer(gl.ARRAY_BUFFER, haloB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, halo, 0, i * 8); gl.bindVertexArray(vHalo); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, i);
     if (tDirty) { gl.bindBuffer(gl.ARRAY_BUFFER, trB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, tr); tDirty = false; }
     if (!stage) { use('trail'); gl.bindVertexArray(vTrail); gl.drawArrays(gl.POINTS, 0, TN); drawCages(-1); }
