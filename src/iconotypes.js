@@ -624,15 +624,37 @@ async function start() {
   tally();
   const hush = () => { clearTimeout(toastT); for (const id of ['you', 'found']) $(id).classList.remove('on'); };
   // The logbook: click one in the gallery to read its page
-  let reading = null, asked = 0; const tall = matchMedia('(max-width: 860px)'), sheet = sp => `paper/${sp.i % 5}${tall.matches ? 't' : 'w'}.webp?v=1`, ready = {};      // five papers, so neighbours in the gallery never share one
-  const fetchPic = u => ready[u] ||= (() => { const im = new Image(); im.src = u; return im.decode().then(() => im).catch(() => { delete ready[u]; }); })(), fetchPage = sp => Promise.all([fetchPic(PLATE(sp.key)), fetchPic(sheet(sp)), document.fonts.load('20px Newsreader'), document.fonts.load('italic 20px Newsreader')]);
-  const paper = () => { if (reading) $('card').style.backgroundImage = `url(${sheet(reading)})`; }; tall.addEventListener('change', paper);
+  // One butterfly's own page: the garden at night with only its type's plant in it, and the butterfly resting on top. Frost grows nothing, so its plants stand in ice
+  let reading = null, asked = 0, stage = null; const ready = {};
+  const fetchPic = u => ready[u] ||= (() => { const im = new Image(); im.src = u; return im.decode().then(() => im).catch(() => { delete ready[u]; }); })(), fetchPage = sp => fetchPic(PLATE(sp.key));
   async function turnTo(sp) { const n = ++asked; await Promise.race([fetchPage(sp), new Promise(r => setTimeout(r, 1500))]); if (n === asked && open && !reading) page(sp); }
+  const lower = s => /^(Amazon|Bougainville)/.test(s) ? s : s[0].toLowerCase() + s.slice(1);
+  function notes(sp) {                                              // the facts as sentences
+    const [size, about, genus, home] = sp.log, one = genus.split(' in its genus')[0], where = home.startsWith('High in') ? 'Lives ' : /^(Sunny mountain slopes|Hot, rocky slopes|Chalk|Dry, open ground|The (dark )?floor|The dark|Bougainville)/.test(home) ? 'Lives on ' : 'Lives in ';
+    return `${about.replace(/\.$/, '')}.${/\d/.test(size) ? ` ${size.replace(' cm', '\u00a0cm')} across.` : ''} ${where}${lower(home)}. ${genus.startsWith('Just this') ? 'The only one in its genus' : genus.startsWith('None') ? 'A cross between two birdwings' : `One of ${lower(one)} in its genus`}.`;
+  }
+  const SCENE = { torch: [.27, .33, .2, .18, .15], plume: [.24, .3, .2, .17, .22], sapling: [.17, .21, .13, .15, .11], clock: [.25, .31, .19, .16, .22], grass: [.1, .12, .08, .1, .09], star: [.2, .27, .15, .24, .17], flower: [.25, .32, .18, .15, .21] };
+  function pose(grown) {
+    const sp = reading, W = VW, H = VH, slim = W < 720, r = sp.log[5], text = $('entry').getBoundingClientRect(), a = (slim ? 13 : 16) * Math.PI / 180, tall = w => w / r * Math.cos(a) + w * Math.sin(a), wide = w => w * Math.cos(a) + w / r * Math.sin(a);
+    const grass = sp.kind === 'snow', low = H * (slim ? (grass ? .86 : .8) : grass ? .8 : .66), top = slim ? text.bottom + 14 : H * .08; let w = slim ? Math.min(W * .62, 270) : Math.min(W * .32, 410); w *= Math.min(1, Math.max(90, low - top) / tall(w), (slim ? W - 40 : W * .4) / wide(w));
+    const x = W * (slim ? .55 : .71), y = slim ? Math.max(top + tall(w) / 2, Math.min(H * .56, low - tall(w) / 2)) : Math.min(H * (grass ? .5 : .4), low - tall(w) / 2), s = $('shot').style; s.width = w + 'px'; s.left = x + 'px'; s.top = y + 'px'; s.rotate = (slim ? 13 : 16) + 'deg';
+    const kind = sp.kind, G = GROWS[kind] || { petal: [.5, .78, 1, 1] }, shape = i => Array.isArray(G.shape) ? G.shape[i % G.shape.length] : G.shape || 'flower', f = family({ shape: shape(0) }), star = f === 'star', headX = x - Math.sin(a) * w / r * .36, headY = y + Math.cos(a) * w / r * (star ? .5 : f === 'grass' ? .2 : f === 'flower' ? .47 : .37) + (star ? 26 : f === 'flower' ? 12 : 0);
+    const h = H + 4 - headY, tilt = kind === 'nova' ? .03 : .1, one = (px, up, ln, scale, i) => ({ kind, shape: shape(i), x: px, h: up, goal: up, full: up, top: up, lean: ln, petal: i ? G.petal : [...G.petal.slice(0, 3), G.petal[3] * 1.35], scale: (G.scale || 1) * scale, g: grown || reduced ? 1 : i ? 0 : .2, pace: 1.7 - i * .1, tune: .5, back: 0, old: false, young: false });
+    const span = slim ? .62 : 1, list = [one(headX - h * tilt, h, tilt, star ? 1 : f === 'flower' ? 1.55 : 1.3, 0)];
+    if (grass) for (let k = 1; k < 9; k++) list.push({ ...one(headX + (k - 4.5) * w * .085, h * (1.06 - k % 4 * .13), (k - 4.5) * .03, 1.2, 0), tune: k / 9 }); if (f === 'sapling') list.push({ ...one(headX - h * tilt + 5, h * .97, tilt, 1.3, 0), shape: shape(1), tune: .2 }); [[-120, -.16], [128, .14], [214, .2], [-208, -.2], [58, .05]].forEach(([dx, ln], i) => list.push(one(headX - h * tilt + dx * span * (star ? 1.5 : f === 'grass' ? .8 : 1), H * SCENE[f][i] * (slim ? .86 : 1), star ? ln * .3 : ln, star ? .62 : .95, i + 1)));
+    stage = { list, ice: kind === 'frost' ? [{ x: headX, t: 4 }] : [] };
+  }
+  // While a page is open the garden's own plants and butterflies are set aside, drawn round, and put back untouched
+  function drawStage(dt) {
+    now += dt; for (const f of stage.list) f.g = Math.min(1, f.g + dt * f.pace * (1.04 - f.g) * 1.3); const own = [[flowers, stage.list], [flock, []], [fx, []], [chills, stage.ice]].map(([a, b]) => { const was = a.slice(); a.length = 0; for (const q of b) a.push(q); return [a, was]; }), a = net.a, h = net.hold; net.a = 0; net.hold = null; drawn = -1;
+    try { draw(); } finally { for (const [a, was] of own) { a.length = 0; for (const q of was) a.push(q); } net.a = a; net.hold = h; drawn = -1; }
+  }
+  addEventListener('resize', () => { if (reading) pose(true); });
   function page(sp) {
-    if (!sp && !reading) return; const was = reading; reading = sp; $('log').classList.toggle('on', !!sp); $('log').inert = !sp; for (const id of ['plates', 'top', 'credit']) $(id).inert = !!sp;
-    if (!sp) { cells[was.key][0].focus({ preventScroll: true }); return; }
-    const n = caught[sp.key]; paper(); $('plate').style.setProperty('--r', sp.log[5]); $('shot').src = PLATE(sp.key); $('shot').alt = sp.name; $('name').textContent = sp.name; $('latin').textContent = sp.latin; $('recolour').hidden = sp.key !== 'hyalinus' && sp.key !== 'parhassus';
-    $('times').textContent = `${KINDS[sp.kind].name} type, caught ${n === 1 ? 'once' : n.toLocaleString() + ' times'}`; ['wingspan', 'about', 'species', 'habitat', 'fact'].forEach((id, i) => { (id === 'wingspan' ? $(id).firstElementChild : $(id)).textContent = sp.log[i]; }); $('log').scrollTop = 0; $('done').focus({ preventScroll: true });
+    if (!sp && !reading) return; const was = reading; reading = sp; $('log').inert = !sp; for (const id of ['plates', 'top', 'credit']) $(id).inert = !!sp;
+    if (!sp) { stage = null; document.body.classList.remove('reading'); cells[was.key][0].focus({ preventScroll: true }); return; }
+    const n = caught[sp.key]; $('card').style.setProperty('--c', rgb(sp.kind)); $('shot').src = PLATE(sp.key); $('shot').alt = sp.name; $('name').textContent = sp.name; $('latin').textContent = sp.latin; $('recolour').hidden = sp.key !== 'hyalinus' && sp.key !== 'parhassus';
+    $('fact').textContent = sp.log[4]; $('about').textContent = notes(sp); $('times').textContent = `${KINDS[sp.kind].name}, caught ${n === 1 ? 'once' : n.toLocaleString() + ' times'}`; $('log').scrollTop = 0; pose(false); document.body.classList.add('reading'); $('done').focus({ preventScroll: true });
   }
   let open = false, since = 0; const resting = () => open && performance.now() - since > 500;      // the garden waits while the gallery covers it
   function atlas(on) {
@@ -651,7 +673,7 @@ async function start() {
   const sure = on => { $('sure').classList.toggle('on', on); $('clear').setAttribute('aria-expanded', on); };       // the bin asks before it clears anything
   $('count').addEventListener('click', () => { sound('open'); sure(false); atlas(true); });
   $('shut').addEventListener('click', () => { sound('open'); atlas(false); });
-  const shutPage = () => { if (reading) { sound('cancel'); page(null); } }; $('done').addEventListener('click', shutPage); $('log').addEventListener('click', e => { if (e.target === $('log')) shutPage(); });
+  const shutPage = () => { if (reading) { sound('cancel'); page(null); } }; $('done').addEventListener('click', shutPage); $('log').addEventListener('click', e => { if (!e.target.closest('#entry, #shot') && String(getSelection()) === '') shutPage(); });
   $('free').addEventListener('click', () => { const on = !$('release').classList.contains('on'); sound(on ? 'tap' : 'cancel'); asking(on); });
   $('keep').addEventListener('click', () => { sound('cancel'); asking(false); }); $('erase').addEventListener('click', () => { if ($('release').classList.contains('on')) setFree(); });
   $('clear').addEventListener('click', () => { const on = !$('sure').classList.contains('on'); sound(on ? 'tap' : 'cancel'); sure(on); });
@@ -934,7 +956,7 @@ async function start() {
   const use = k => { gl.useProgram(progs[k].p); const u = progs[k].u; gl.uniform2f(u.uView, VW, VH); if (u.uDpr) gl.uniform1f(u.uDpr, dpr); if (u.uTime) gl.uniform1f(u.uTime, now); return u; };
   const lightU = new Float32Array(32), iceU = new Float32Array(18); let last = performance.now(), sum = 0, n = 0, slow = 0;
   function frame(t) {
-    const real = (t - last) / 1000; last = t; if (resting()) { requestAnimationFrame(frame); return; } step(Math.min(real, .05)); draw();
+    const real = (t - last) / 1000; last = t; if (stage) { drawStage(Math.min(real, .05)); requestAnimationFrame(frame); return; } if (resting()) { requestAnimationFrame(frame); return; } step(Math.min(real, .05)); draw();
     // Keep it smooth: if this device can't hold about 50 frames a second, trim sharpness, then dust, then numbers
     if (real < .25) { sum += real; n++; }
     if (sum > 1.5) { slow = sum / n > .0205 ? slow + 1 : 0; sum = n = 0; if (slow >= 2 && level < 3) { level++; slow = 0; resize(); if (level === 3) shown = Math.ceil(want * .55); } }
@@ -1019,7 +1041,7 @@ async function start() {
   let drawn = 0, wasWet = false;
   function draw() {
     gl.viewport(0, 0, cvs.width, cvs.height); gl.clearColor(4 / 255, 5 / 255, 7 / 255, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); ADD();
-    const here = [...flock, ...caged()].filter(b => b.fade > .02), sols = here.filter(b => b.kind === 'sol'), unit = clamp(Math.min(VW, VH) / 800, .72, 1.5), vm = Math.min(VW, VH); let u, i = 0;
+    const here = (stage ? [] : [...flock, ...caged()]).filter(b => b.fade > .02), sols = here.filter(b => b.kind === 'sol'), unit = clamp(Math.min(VW, VH) / 800, .72, 1.5), vm = Math.min(VW, VH); let u, i = 0;
     for (const f of fx) if (f.kind === 'nova') { u = use('stars'); gl.uniform4f(u.uA, f.px, f.py, 0, 0); gl.uniform1f(u.uT, f.act); gl.bindVertexArray(vStars); gl.drawArrays(gl.POINTS, 0, SN); }
     const stars = flowers.filter(f => f.shape === 'star' && f.g > .3).slice(-12); for (const f of stars) { const up = f.h * f.g, x = f.x + f.lean * f.h * f.g * f.g; f.hy = VH + 4 - up; f.hx = x + (Math.sin(now * .7 + x * .006 + 2) * .06 + Math.sin(now * 1.7 + x * .013) * .02) * (1 - icing(f.x)) * up * up / (VH * .5) / (1 + 2.2 * up * up / (VH * VH)); }        // where each star's head is
     // Everything that lights up the plants: Sol, and Ember while it burns
@@ -1051,11 +1073,10 @@ async function start() {
     for (const f of fx) if (i < MAX) { if (f.kind === 'ember') glow(f.px, f.py - 14 * unit, vm * .2, clamp(f.act * 3) * clamp((2.3 - f.act) * .8) * .2, [1, .42, .14]); if (f.kind === 'frost') glow(f.px, f.py, vm * .29 * (1 - Math.exp(-f.act * 5)), clamp(1 - f.act / 1.3) * .24, [.45, .75, 1]); if (f.kind === 'nova') glow(f.px, f.py, vm * (.1 + .5 * (1 - Math.exp(-f.act * 3))), clamp(1 - f.act / 1.4) * (f.many ? .15 : .5), [.7, .62, 1]); }
     if (net.hold && net.hold.mode === 'bunch' && !net.queue.length && i < MAX) glow(net.hold.x, net.hold.y, netR() * 2.1, .13 * clamp(net.hold.t) * (.85 + .15 * Math.sin(now * 4)), [.5, .85, .85]);
     if (net.a > 0 && i < MAX) glow(net.x, net.y, netR() * 2, .13 * net.a * clamp((net.scale - .48) / .52), [1, .76, .36]);
-    for (const c of cages) if (i < MAX) { const [x, y] = heart(c); glow(x, y, 74 * hung.k, .06 + .16 * c.lit, [.36, .84, .79].map((v, j) => v + (c.hue[j] - v) * c.tint)); }
+    if (!stage) for (const c of cages) if (i < MAX) { const [x, y] = heart(c); glow(x, y, 74 * hung.k, .06 + .16 * c.lit, [.36, .84, .79].map((v, j) => v + (c.hue[j] - v) * c.tint)); }
     use('halo'); gl.bindBuffer(gl.ARRAY_BUFFER, haloB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, halo, 0, i * 8); gl.bindVertexArray(vHalo); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, i);
     if (tDirty) { gl.bindBuffer(gl.ARRAY_BUFFER, trB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, tr); tDirty = false; }
-    use('trail'); gl.bindVertexArray(vTrail); gl.drawArrays(gl.POINTS, 0, TN);
-    drawCages(-1);
+    if (!stage) { use('trail'); gl.bindVertexArray(vTrail); gl.drawArrays(gl.POINTS, 0, TN); drawCages(-1); }
     // Wings: every whole butterfly, and those on their way out, in a single call
     OVER(); i = 0;
     for (const f of fx) { const go = FX[f.kind][1]; if (!go || f.act > go || i >= MAX) continue; const p = pack(f), k = f.act / go; if (f.kind === 'ember') p[3][0] = Math.max(.001, k); else if (f.kind === 'mist') p[3][0] = -Math.max(.001, k); else if (!f.side) p[1][3] *= 1 - k; inst.set(p.flat(), i++ * 20); }
@@ -1069,7 +1090,7 @@ async function start() {
     for (const f of fx) if (f.kind === 'rain') { const p = pack(f); gl.uniform4fv(u.uA, p[0]); gl.uniform4fv(u.uB, p[1]); gl.uniform1f(u.uT, f.act); gl.drawArrays(gl.POINTS, 0, level > 1 ? 100 : 170); }
     u = use('dust');
     for (const f of fx) if (f.kind === 'dust') { const p = pack(f); gl.uniform4fv(u.uA, p[0]); gl.uniform4fv(u.uB, p[1]); gl.uniform1f(u.uLayer, f.sp.i); gl.uniform3f(u.uHit, f.hit[0], f.hit[1], 0); gl.uniform1f(u.uT, f.act); gl.drawArrays(gl.POINTS, 0, level > 1 ? DN >> 1 : DN); }
-    ADD(); drawCages(1);
+    ADD(); if (!stage) drawCages(1);
     if (net.a > 0) { ADD(); u = use('net'); gl.uniform4f(u.uA, net.x, net.y, netR(), net.a); gl.uniform4f(u.uB, net.sx, net.sy, net.lit, clamp((net.scale - .48) / .52)); gl.bindVertexArray(vNet); gl.drawArrays(gl.POINTS, 0, nt.length / 4); }
   }
   /*TEST*/
