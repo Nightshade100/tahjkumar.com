@@ -3,7 +3,7 @@ import SHARDS from './iconotypes-shards.json';
 import MEAN from './mean.json';
 import ATLAS from './species.json';
 import LOG from './log.json';
-import { sound, falling, gardenSounds, backgroundMusic, volume, soundLink } from './iconotypes-sound.js';
+import { sound, setSound, setSoon, falling, gardenSounds, backgroundMusic, volume, soundLink } from './iconotypes-sound.js';
 
 // Twelve types, seven butterflies in each. The type decides what a butterfly does; the species decides how it looks.
 // speck = trail, edge light and name colour, glow = [colour, strength]
@@ -286,7 +286,7 @@ async function start() {
     }
     return a;
   }
-  const MAX = 128, strip = [];
+  const MAX = 460, strip = [];
   for (let i = 0; i <= 28; i++) { const x = (i / 28 - .5) * SPAN; strip.push(x, SPAN / 2, x, -SPAN / 2); }
   const inst = new Float32Array(MAX * 20), instB = buf(inst, true), vWings = vao([[buf(new Float32Array(strip)), [2]], [instB, [4, 4, 4, 4, 4], true]]);
   const halo = new Float32Array(MAX * 8), haloB = buf(halo, true), quad = buf(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1])), vHalo = vao([[quad, [2]], [haloB, [4, 4], true]]);
@@ -874,7 +874,7 @@ async function start() {
   try { const o = JSON.parse(localStorage.getItem(CAGES) || '[]'); localStorage.removeItem('iconotypes-since'); cages.forEach((c, i) => { const sp = ALL.find(s => s.key === o[i]); if (sp) { fetchWing(sp); settle(c, hatch(sp.kind, true, sp)); } }); } catch {}
   { const kept = new Set(caged().map(b => b.sp)); for (const b of flock) if (kept.has(b.sp)) restock(b, b.wait); }
   // The most species of each type caged at once. The seventh only counts when the garden takes on the type's colours, so the note comes with it
-  function noteCages(max = 6) { const by = {}; for (const b of caged()) (by[b.kind] ||= new Set()).add(b.sp); for (const k in by) top('cage' + k, Math.min(max, by[k].size)); }
+  function noteCages(max = 6) { const by = {}; for (const b of caged()) (by[b.kind] ||= new Set()).add(b.sp); for (const k in by) { top('cage' + k, Math.min(max, by[k].size)); if (by[k].size > 3) setSoon(k); } }
   noteCages();
   function openCages() { for (const c of cages) if (c.b) { const b = c.b; c.b = null; c.v += R(-.6, .6); Object.assign(b, { guest: true, wait: 0, tilt: R(-.5, .5), dir: -1.57 + R(-.6, .6), x: b.px, y: b.py, extra: true }); flock.push(b); } keepCages(); }
   // All seven species of one type at once: they stay where they are, and the cages and the garden take on that type's colours for as long as all seven are in.
@@ -885,17 +885,49 @@ async function start() {
     snow: { hue: [.95, .97, 1], low: [78, 88, 102] }, mist: { hue: [.5, .45, .63], low: [50, 50, 64] }, twin: { hue: [.68, .5, 1], low: [52, 34, 106], high: [52, 34, 106] }, nova: { hue: [.36, .84, .79], low: [48, 18, 84], high: [8, 46, 44], mix: 1 },
   }, PURPLE = [.62, .3, 1], mood = { k: null, a: 0 };
   const dusting = (x, y, c, n, v) => { for (let k = 0; k < n; k++) { const a = R(0, 6.2832), q = R(.15, 1) * v; tr.set([x + R(-6, 6), y + R(-6, 6), Math.cos(a) * q, Math.sin(a) * q, ...(k % 3 ? c : [.95, .97, 1]), now + R(0, .2)], ti++ % TN * 8); } tDirty = true; };
+  // What the butterflies turn into, let out by the cages while they stay inside: a burst as the colour reaches each cage, then a little of it for as long as the colours last.
+  // An echo is only the effect: no wings coming apart, nothing sown, no plants fed
+  const echo = (c, o = {}) => { const [x, y] = heart(c); fx.push({ kind: theme, sp: c.b.sp, px: x, py: y, size: 40 * hung.k, head: 0, rx: 0, ry: 0, a: .5, fade: 1, T: 0, dir: 0, speed: 0, ice: 0, warm: 0, lit: 0, act: 0, wob: 0, seedling: true, echo: true, many: true, ...o }); };
+  const ghosts = (c, a = 1) => { const [x, y] = heart(c); for (const side of [-1, 1]) echo(c, { side, gen: 3, was: .75, scale: .85, depth: .85, x, y, turn: 0, owed: 0, phase: R(0, 6), wob: R(0, 6), dir: side > 0 ? -.4 : Math.PI + .4, faint: a }); };
+  // Glowing specks that float about for a few seconds: pollen, sparks, glints of a prism
+  const motes = [], TOP = small ? 60 : 150, spark = (x, y, vx, vy, c, life, r, o = {}) => { if (motes.length < TOP) motes.push({ x, y, vx, vy, c, life, r, t: 0, w: R(0, 6.28), up: 0, drag: .6, tw: 0, ...o }); };
+  const rainbow = () => { const h = Math.random(); return [0, .33, .67].map(u => .6 + .4 * Math.cos(6.2832 * (h + u))); };
+  function stepMotes(dt) {
+    for (let i = motes.length; i--;) {
+      const m = motes[i]; if ((m.t += dt * (theme ? 1 : 2.5)) > m.life) { motes.splice(i, 1); continue; } const d = Math.exp(-dt * m.drag); m.vx = m.vx * d + Math.sin(m.t * 1.7 + m.w) * 9 * dt; m.vy = m.vy * d + m.up * dt;
+      if (m.follow && mx > 0) { const ex = mx - m.x, ey = my - m.y, q = Math.hypot(ex, ey) + 1; if (q > 46) { m.vx += ex / q * 46 * dt; m.vy += ey / q * 46 * dt; } } m.x += m.vx * dt; m.y += m.vy * dt;
+    }
+  }
+  const drawMotes = (glow, unit) => { for (const m of motes) { const a = clamp(m.t * 3) * clamp((m.life - m.t) / 1.1) * (m.tw ? Math.pow(.5 + .5 * Math.sin(m.t * m.tw + m.w), 3) * 1.5 : .75 + .25 * Math.sin(m.t * 3 + m.w)); glow(m.x, m.y, m.r * 1.9 * unit, 2.4 * a, m.c); glow(m.x, m.y, m.r * 6 * unit, .3 * a, m.c); } };
+  const GOLD = [[1, .8, .4], [1, .9, .62], [1, .97, .86]], some = a => a[Math.random() * a.length | 0], inside = (c, w = 24, h = 34) => { const [x, y] = heart(c); return [x + R(-w, w) * hung.k, y + R(-h, h) * hung.k]; };
+  const SPILL = {
+    bloom: { burst: c => echo(c, { n: 30 }), every: [.7, 1.5], drip: c => echo(c, { n: 1, from: R(0, 100) | 0 }) },
+    rain: { burst: c => { const [x, y] = spot(c, 0, c.L + 88 * hung.k); echo(c, { px: x, py: y, n: 75, from: c.i * 12 }); }, every: [.35, .8], drip: c => { const [x, y] = spot(c, R(-26, 26) * hung.k, c.L + 100 * hung.k); echo(c, { px: x, py: y, n: 1, from: R(0, 160) | 0, size: 1 }); } },
+    leaf: { burst: c => { c.v -= 2.2; echo(c, { n: 24, speed: VW * R(.3, .5), dir: R(-.12, .12) }); }, every: [.6, 1.3], drip: c => { for (const q of cages) q.v -= R(.05, .3); echo(c, { n: 1, from: R(0, 200) | 0, speed: VW * R(.2, .5), dir: 0 }); } },
+    snow: { burst: c => echo(c, { n: 30, from: c.i * 9 }), every: [.16, .4], drip: c => echo(c, { px: R(0, 1) * VW, py: R(-30, VH * .2), n: 1, from: R(0, 300) | 0, size: 1 }) },
+    mist: { burst: (c, still) => echo(c, { n: 170, from: c.i * 170, act: still ? 3 : 0 }), every: [.8, 1.4], drip: c => echo(c, { n: 60, from: R(0, 900) | 0 }) },
+    ember: { burst: c => { echo(c, { n: 64, from: c.i * 20, size: 58 * hung.k }); for (let k = 0; k < 7; k++) { const [x, y] = inside(c); spark(x, y, R(-30, 30), R(-70, -20), some([[1, .5, .16], [1, .72, .32]]), R(2, 4), R(2, 3.2), { up: -16 }); } }, every: [.07, .17], drip: c => { const [x, y] = Math.random() < .5 ? inside(c) : [R(0, 1) * VW, VH * R(.72, 1)]; spark(x, y, R(-12, 12), R(-34, -14), some([[1, .46, .14], [1, .7, .3]]), R(3, 6), R(1.7, 3), { up: -9, drag: .3 }); } },
+    frost: { burst: c => echo(c, { n: 40, from: c.i * 30 }), every: [.5, 1.1], drip: c => { const [x, y] = heart(c); echo(c, { px: x + R(-30, 30), py: y + R(-30, 30), n: 4, from: R(0, 600) | 0, size: 10 }); } },
+    crystal: { burst: c => { const [x] = heart(c); echo(c, { hit: [0, 0], land: x, size: 44 * hung.k }); for (let k = 0; k < 12; k++) { const [a, b] = inside(c), q = R(0, 6.2832), v = R(40, 150); spark(a, b, Math.cos(q) * v, Math.sin(q) * v, rainbow(), R(2.5, 5), R(2, 3.6), { tw: R(3, 6), drag: 1.5 }); } }, every: [.05, .13], drip: c => { const [x, y] = heart(c); spark(x + R(-90, 90), y + R(-70, 110), R(-6, 6), R(-3, 8), rainbow(), R(2.5, 4.5), R(1.8, 3.6), { tw: R(2.5, 5) }); } },
+    sol: { burst: c => { const [x, y] = heart(c); dusting(x, y, MOODS.sol.hue, 20, 70); for (let k = 0; k < 5; k++) spark(...inside(c), R(-40, 40), R(-40, 20), [1, .74, .32], R(2, 4), R(2, 3)); }, every: [.14, .34], drip: c => spark(...inside(c, 34, 44), R(-8, 8), R(-8, 14), [1, .74, .32], R(3, 5), R(1.8, 2.8), { up: 3 }) },
+    dust: { burst: c => { echo(c, { n: 1500, hit: [0, 0] }); for (let k = 0; k < 13; k++) { const q = R(0, 6.2832), v = R(30, 130); spark(...inside(c), Math.cos(q) * v, Math.sin(q) * v, some(GOLD), R(3, 7), R(1.8, 3.2), { follow: true, drag: 1.1 }); } }, every: [.08, .18], drip: c => spark(...inside(c), R(-20, 20), R(-6, 22), some(GOLD), R(4, 7), R(1.6, 3), { follow: true, up: 2 }) },
+    twin: { burst: c => ghosts(c), every: [.9, 1.8], drip: c => ghosts(c, .85) },
+    nova: { burst: (c, still) => { echo(c, { from: c.i * 128, n: 128, act: still ? 4 : 0 }); if (still) return; const [x, y] = heart(c); dusting(x, y, MOODS.nova.hue, 34, 210); dusting(x, y, PURPLE, 34, 150); }, every: [3.5, 7], drip: () => { const r = Math.random() < .5 ? 1 : -1, a = R(.12, .42); mood.shot = { x: r > 0 ? R(0, .45) * VW : R(.55, 1) * VW, y: R(.04, .3) * VH, vx: r * Math.cos(a) * VW * .75, vy: Math.sin(a) * VW * .75, t: 0 }; } },
+  };
   const fullSet = () => { const k = cages[0].b && cages[0].b.kind; return k && cages.every(c => c.b && c.in === 1 && c.b.fade > .9 && c.b.kind === k) && new Set(caged().map(b => b.sp)).size === 7 ? k : null; };
   function stepMood(dt) {
     const k = fullSet();
     if (theme && k !== theme) { theme = null; document.body.classList.remove('mood'); }
     if (k && !theme && !freeing && !open) {                           // the colour starts at the cage that was filled last and runs outwards; on a later visit it is simply there
-      theme = mood.k = k; const from = placed < 0 ? 3 : placed; cages.forEach(c => { c.theme = k; c.after = Math.abs(c.i - from) * (placed < 0 ? 0 : .17); c.told = placed < 0; }); document.body.classList.add('mood'); noteCages(7); if (placed >= 0) sound('level', { vol: .5 }); check(); placed = -1;
+      theme = mood.k = k; const from = placed < 0 ? 3 : placed; cages.forEach(c => { c.theme = k; c.after = Math.abs(c.i - from) * (placed < 0 ? 0 : .22); c.told = placed < 0; }); document.body.classList.add('mood'); noteCages(7); if (placed >= 0) { sound('level', { vol: .5 }); setSound(k); } else if (k === 'nova' || k === 'mist') cages.forEach(c => SPILL[k].burst(c, true)); mood.next = 2.2; check(); placed = -1;
     }
     mood.a = clamp(mood.a + (theme ? dt / 2.8 : -dt / 2)); if (!mood.a) mood.k = theme;
+    if (theme && SPILL[theme] && (mood.next -= dt) < 0) { const S = SPILL[theme]; mood.next = R(...S.every) * (reduced ? 3 : 1) * (1.6 - .6 * airy); S.drip(cages[Math.random() * 7 | 0]); }
+    for (const f of fx) if (f.echo && f.kind === 'nova') f.act = theme === 'nova' ? Math.min(f.act, 8) : Math.max(f.act, 9.5);          // the sky stays starry, and clears when one is let out
+    stepMotes(dt); const S = mood.shot; if (S) { S.t += dt; const e = clamp(S.t / .15) * clamp((.75 - S.t) / .3); for (let i = 0; i < 9; i++) { const q = i / 9 * dt; tr.set([S.x + S.vx * q + R(-1, 1), S.y + S.vy * q + R(-1, 1), S.vx * .05 + R(-5, 5), S.vy * .05 + R(-5, 5), ...(i % 3 ? [.8, .95, 1] : PURPLE).map(v => v * e), now + q], ti++ % TN * 8); } tDirty = true; S.x += S.vx * dt; S.y += S.vy * dt; if (S.t > .75) mood.shot = null; }
     for (const c of cages) {
       if (theme && (c.after -= dt) > 0) continue; c.cheer = Math.max(0, (c.cheer || 0) - dt / 1.6);
-      if (theme && !c.told) { c.told = true; c.cheer = 1; c.lit = 1; c.v += R(-.5, .5); if (!reduced) dusting(c.b.px, c.b.py, c.i % 2 && MOODS[theme].mix === 1 ? PURPLE : MOODS[theme].hue, 16, 60); }
+      if (theme && !c.told) { c.told = true; if (SPILL[theme]) SPILL[theme].burst(c); c.cheer = 1; c.lit = 1; c.v += R(-.5, .5); if (!reduced) dusting(c.b.px, c.b.py, c.i % 2 && MOODS[theme].mix === 1 ? PURPLE : MOODS[theme].hue, 16, 60); }
       c.tint = clamp(c.tint + (theme ? dt / .7 : -dt / 1.2)); if (!c.tint) c.theme = null;
     }
   }
@@ -916,7 +948,7 @@ async function start() {
       const [tx, ty] = spot(c, Math.sin(b.T * .7 + b.wob) * (b.kind === 'nova' ? 3 : 6) * k, c.L + (69 + Math.sin(b.T * 1.1 + b.wob * 2) * 5) * k); if (was < 1 && c.in === 1) c.v += (b.px > c.x ? 1 : -1) * .5; const px = b.px, py = b.py;
       b.px = b.x = q < 1 ? c.sx + (tx - c.sx) * q : tx; b.py = b.y = q < 1 ? c.sy + (ty - c.sy) * q - Math.sin(q * Math.PI) * 18 * k : ty; { const s = (b.kind === 'nova' ? 60 : 44) * k; b.size = q < 1 ? c.s0 + (s - c.s0) * q : s; } b.reach = 62 * k;
       const aim = -Math.PI / 2 + Math.sin(b.T * .6 + b.wob) * .24; b.dir += wrap(aim - b.dir) * Math.min(1, dt * 4); b.head = -b.dir - Math.PI / 2; b.phase += dt * (b.ice > 0 ? 0 : q < 1 ? 13 : 3.2 + 4.5 * Math.max(0, Math.sin(b.T * .45 + b.wob)) + 9 * (c.cheer || 0)) * slow; b.a = .42 + .62 * Math.sin(b.phase); b.rx = .28; b.ry = .15 * Math.sin(b.T * 1.1 + b.wob); b.speed = 0; b.turn = 0;
-      if (b.kind === 'sol') { b.lit += -b.lit * Math.min(1, dt * 2.2); b.reach = (62 + 250 * b.lit) * k; }
+      if (b.kind === 'sol') { b.lit += ((theme === 'sol' && c.told && c.after <= 0 ? .3 + .6 * (c.cheer || 0) + .03 * Math.sin(b.T * 2 + b.wob) : 0) - b.lit) * Math.min(1, dt * 2.6); b.reach = (62 + 250 * b.lit) * k; }
     }
     stepMood(dt);
   }
@@ -1000,11 +1032,11 @@ async function start() {
         f.phase += dt * (15 - 4 * q); f.size = base() * f.depth * (f.was + (f.scale - f.was) * q * q * (3 - 2 * q)); f.px = f.x; f.py = f.y - Math.sin(f.phase - .8) * f.size * .06; f.head = -f.dir - Math.PI / 2;
         f.a = .42 + .62 * Math.sin(f.phase); f.rx = .35; f.ry = f.turn * .1; f.owed += f.speed * dt * .12;
         while (f.owed >= 1) { f.owed--; tr.set([f.px + R(-.2, .2) * f.size, f.py + R(-.2, .2) * f.size, Math.cos(f.dir) * R(2, 26), Math.sin(f.dir) * R(2, 26) + 5, ...KINDS.twin.speck, now], ti++ % TN * 8); tDirty = true; }
-        if (f.px < -f.size || f.px > VW + f.size) f.act = 99;
+        if (f.echo) { f.speed *= Math.exp(-dt * 1.6); f.fade = .95 * f.faint * clamp(f.act * 4) * clamp((2.5 - f.act) / 1.3); if (f.act > 2.5) f.act = 99; } if (f.px < -f.size || f.px > VW + f.size) f.act = 99;
         continue;
       }
       f.act += dt; f.speed *= Math.exp(-dt * 3.5); f.px += Math.cos(f.dir) * f.speed * dt; f.py += Math.sin(f.dir) * f.speed * dt;
-      if (f.kind === 'rain' && !f.fed && f.act > 2) { f.fed = true; for (const q of flowers) { const d = (q.x - f.px) / (Math.min(VW, VH) * .2); feed(q, 1 + .07 * Math.exp(-d * d)); } }
+      if (f.kind === 'rain' && !f.echo && !f.fed && f.act > 2) { f.fed = true; for (const q of flowers) { const d = (q.x - f.px) / (Math.min(VW, VH) * .2); feed(q, 1 + .07 * Math.exp(-d * d)); } }
       if (f.kind === 'seed') {                                         // a glowing seed: sinks, swaying, towards a clear spot, then sprouts
         f.vy += (VH * f.fall - f.vy) * Math.min(1, dt * 1.4); f.py += f.vy * dt; f.x0 += (f.spot - f.x0) * Math.min(1, dt * (f.pull || .9) * Math.min(1, f.act * 1.5)); f.px = f.x0 + Math.sin(f.act * 3 + f.wob) * 9 * Math.min(1, f.act);
         f.owed += dt * 16 * f.bright; while (f.owed >= 1) { f.owed--; tr.set([f.px + R(-1.5, 1.5), f.py, R(-5, 5), R(-12, 0), ...f.petal.slice(0, 3), now], ti++ % TN * 8); tDirty = true; }
@@ -1017,7 +1049,7 @@ async function start() {
         continue;
       }
       const G = GROWS[f.kind]; if (G && G.after && !f.seedling && f.act > G.after) { f.seedling = true; sprout(f.kind, f.land ?? room(f.px)); }
-      const S = SOWS[f.kind]; if (S && !f.seedling && f.act > S[0]) { f.seedling = true; sown.push(() => S[1](f)); }
+      const S = SOWS[f.kind]; if (S && !f.echo && !f.seedling && f.act > S[0]) { f.seedling = true; sown.push(() => S[1](f)); }
     }
     for (const go of sown) go();
     stepNet(dt); stepCages(dt); stepPull(dt);
@@ -1054,7 +1086,7 @@ async function start() {
     if (tagged) { if ((tagT -= dt) <= 0 || tagged.fade < .5) { $('tag').classList.remove('on'); tagged = null; } else follow(); }
     cvs.style.cursor = net.on ? 'none' : pull && pull.on ? 'grabbing' : under(mx, my) || cageAt(mx, my) ? 'pointer' : pull ? 'grabbing' : plantAt(mx, my) ? 'grab' : '';
   }
-  const wetness = f => { const t = clamp((f.act - .9) / 1.2), o = clamp((6 - f.act) / 2.2); return t * t * (3 - 2 * t) * o * o * (3 - 2 * o); };      // how much a shower is freshening the plants under it
+  const wetness = f => { const t = clamp((f.act - .9) / 1.2), o = clamp((6 - f.act) / 2.2); return t * t * (3 - 2 * t) * o * o * (3 - 2 * o) * (f.echo ? (f.n > 1 ? .7 : .06) : 1); };      // how much a shower is freshening the plants under it
   const pack = b => {
     const w = b.warm * .4, g = b.kind === 'sol' ? .2 + b.lit * 1.7 : b.warm * .5;
     return [[b.px, b.py, b.size / 2.2, b.head], [b.rx, b.ry, b.a, b.fade], [1 + .12 * w, 1 - .14 * w, 1 - .44 * w, g], [0, clamp(b.ice * 2.5), b.kind === 'nova' ? now * .07 % 1 : -1, 0], [...tone(b), b.sp.i]];
@@ -1065,10 +1097,10 @@ async function start() {
   function draw() {
     gl.viewport(0, 0, cvs.width, cvs.height); gl.clearColor(4 / 255, 5 / 255, 7 / 255, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); ADD(); drawMood();
     const here = (stage ? [] : [...flock, ...caged()]).filter(b => b.fade > .02), sols = here.filter(b => b.kind === 'sol'), unit = clamp(Math.min(VW, VH) / 800, .72, 1.5), vm = Math.min(VW, VH); let u, i = 0;
-    for (const f of fx) if (f.kind === 'nova') { u = use('stars'); gl.uniform4f(u.uA, f.px, f.py, 0, 0); gl.uniform1f(u.uT, f.act); gl.bindVertexArray(vStars); gl.drawArrays(gl.POINTS, 0, SN); }
+    for (const f of fx) if (f.kind === 'nova') { u = use('stars'); gl.uniform4f(u.uA, f.px, f.py, 0, 0); gl.uniform1f(u.uT, f.act); gl.bindVertexArray(vStars); if (f.echo) { const a = Math.round(f.from * SN / 900); gl.drawArrays(gl.POINTS, a, Math.min(SN - a, Math.ceil(f.n * SN / 900))); } else gl.drawArrays(gl.POINTS, 0, SN); }
     const stars = flowers.filter(f => f.shape === 'star' && f.g > .3).slice(-12); for (const f of stars) { const up = f.h * f.g, x = f.x + f.lean * f.h * f.g * f.g; f.hy = VH + 4 - up; f.hx = x + (Math.sin(now * .7 + x * .006 + 2) * .06 + Math.sin(now * 1.7 + x * .013) * .02) * (1 - icing(f.x)) * up * up / (VH * .5) / (1 + 2.2 * up * up / (VH * VH)); }        // where each star's head is
     // Everything that lights up the plants: Sol, and Ember while it burns
-    const lamps = [...sols.map(b => [b.px, b.py, b.reach, (.28 + .95 * b.lit) * b.fade]), ...fx.filter(f => f.kind === 'ember').map(f => [f.px, f.py - 20, vm * .3, clamp(f.act * 2.5) * clamp(2.2 - f.act) * .8]), ...fx.filter(f => f.kind === 'rain').map(f => [f.px, VH * .85, vm * .3, -.8 * wetness(f)]), ...stars.map(f => [f.hx, f.hy, vm * .26, -.55 * f.g * f.g])].sort((a, b) => Math.abs(b[3]) - Math.abs(a[3])).slice(0, 8);
+    const lamps = [...sols.map(b => [b.px, b.py, b.reach, (.28 + .95 * b.lit) * b.fade]), ...fx.filter(f => f.kind === 'ember').map(f => [f.px, f.py - 20, vm * .3, clamp(f.act * 2.5) * clamp(2.2 - f.act) * .8 * (f.echo ? (f.n > 9 ? .5 : .1) : 1)]), ...fx.filter(f => f.kind === 'rain').map(f => [f.px, VH * .85, vm * .3, -.8 * wetness(f)]), ...stars.map(f => [f.hx, f.hy, vm * .26, -.55 * f.g * f.g])].sort((a, b) => Math.abs(b[3]) - Math.abs(a[3])).slice(0, 8);
     lightU.fill(0); lamps.forEach((l, j) => lightU.set(l, j * 4));
     u = use('plants'); gl.uniform4fv(u.uLight, lightU); iceU.fill(0); chills.forEach((c, j) => iceU.set([c.x, ...chill(c)], j * 3)); gl.uniform3fv(u.uIce, iceU); gl.uniform3f(u.uCur, mx, my, vm * .2); gl.bindVertexArray(vPlants); gl.drawArrays(gl.POINTS, 0, plantN);
     const plotDirty = flowers.length !== drawn || flowers.some(f => f.old || f.g < .998 || f.tug) || fx.some(f => f.kind === 'rain') || chills.length > 0 || settling || wasWet; const showers = fx.filter(f => f.kind === 'rain').map(f => [f.px, wetness(f)]); wasWet = showers.length + chills.length > 0 || settling; drawn = flowers.length;       // only re-sent while something is growing or going
@@ -1093,26 +1125,28 @@ async function start() {
     for (const b of here) { const g = KINDS[b.kind].glow; if (g && i < MAX - 8) { if (b.kind === 'nova') { const p = (1 + .16 * Math.sin(b.T * 1.5 + b.wob)) * (AURA[b.sp.key][1] > .8 && AURA[b.sp.key][0] < .5 ? .68 : 1); glow(b.px, b.py, b.size * 3, .15 * p * b.fade, AURA[b.sp.key]); glow(b.px, b.py, b.size * 1.6, .27 * p * b.fade, AURA[b.sp.key]); } else glow(b.px, b.py, b.size * 1.7, g[1] * b.fade, g[0]); } }      // Nova: a wide, soft aura in its own main colour with a brighter heart, slowly breathing (green looks brightest to the eye, so those are about two thirds as strong)
     for (const f of fx) if (f.kind === 'seed' && i < MAX - 2) { const k = f.bright, c = f.petal; glow(f.px, f.py, 15 * unit * k, 1.1, c); glow(f.px, f.py, 5 * unit * Math.max(.42, k), 2.2 * Math.min(1, k + .2), [1, .95, .9]); }
     for (const f of stars) if (i < MAX) glow(f.hx, f.hy, vm * .15 * f.g, .2 * f.g * f.g * (.9 + .1 * Math.sin(now * 1.3 + f.x)), [0, .36, .68].map(q => .68 + .36 * Math.cos(6.2832 * (now * .045 + .1 + q))));
-    for (const f of fx) if (i < MAX) { if (f.kind === 'ember') glow(f.px, f.py - 14 * unit, vm * .2, clamp(f.act * 3) * clamp((2.3 - f.act) * .8) * .2, [1, .42, .14]); if (f.kind === 'frost') glow(f.px, f.py, vm * .29 * (1 - Math.exp(-f.act * 5)), clamp(1 - f.act / 1.3) * .24, [.45, .75, 1]); if (f.kind === 'nova') glow(f.px, f.py, vm * (.1 + .5 * (1 - Math.exp(-f.act * 3))), clamp(1 - f.act / 1.4) * (f.many ? .15 : .5), [.7, .62, 1]); }
+    for (const f of fx) if (i < MAX) { if (f.kind === 'ember') glow(f.px, f.py - 14 * unit, vm * .2, clamp(f.act * 3) * clamp((2.3 - f.act) * .8) * .2 * (f.echo ? (f.n > 9 ? .6 : .14) : 1), [1, .42, .14]); if (f.kind === 'frost') glow(f.px, f.py, vm * .29 * (1 - Math.exp(-f.act * 5)), clamp(1 - f.act / 1.3) * .24 * (f.echo ? (f.n > 9 ? .5 : .12) : 1), [.45, .75, 1]); if (f.kind === 'nova') glow(f.px, f.py, vm * (.1 + .5 * (1 - Math.exp(-f.act * 3))), clamp(1 - f.act / 1.4) * (f.many ? .15 : .5), [.7, .62, 1]); }
     if (net.hold && net.hold.mode === 'bunch' && !net.queue.length && i < MAX) glow(net.hold.x, net.hold.y, netR() * 2.1, .13 * clamp(net.hold.t) * (.85 + .15 * Math.sin(now * 4)), [.5, .85, .85]);
     if (net.a > 0 && i < MAX) glow(net.x, net.y, netR() * 2, .13 * net.a * clamp((net.scale - .48) / .52), [1, .76, .36]);
+    if (!stage && i < MAX - 330) { drawMotes(glow, unit); for (const f of fx) if (f.echo && f.side) { glow(f.px, f.py, f.size * 1.5, .42 * f.fade, [.6, .42, 1]); glow(f.px, f.py, f.size * .62, .55 * f.fade, [.86, .76, 1]); } }
+    if (!stage && mood.shot && i < MAX - 34) { const S = mood.shot, e = clamp(S.t / .15) * clamp((.75 - S.t) / .3); for (let k = 0; k < 26; k++) { const q = k / 26, b = S.t * q * .42; glow(S.x - S.vx * b, S.y - S.vy * b, (5.5 - 3.5 * q) * unit, 1.5 * e * (1 - q) ** 1.6, [.8 - .1 * q, .95 - .5 * q, 1]); } glow(S.x, S.y, 16 * unit, .5 * e, [.7, .85, 1]); }
     if (!stage) for (const c of cages) if (i < MAX) { const [x, y] = heart(c); glow(x, y, 74 * hung.k, .06 + .16 * c.lit, hueOfCage(c)); }
     use('halo'); gl.bindBuffer(gl.ARRAY_BUFFER, haloB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, halo, 0, i * 8); gl.bindVertexArray(vHalo); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, i);
     if (tDirty) { gl.bindBuffer(gl.ARRAY_BUFFER, trB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, tr); tDirty = false; }
     if (!stage) { use('trail'); gl.bindVertexArray(vTrail); gl.drawArrays(gl.POINTS, 0, TN); drawCages(-1); }
     // Wings: every whole butterfly, and those on their way out, in a single call
     OVER(); i = 0;
-    for (const f of fx) { const go = FX[f.kind][1]; if (!go || f.act > go || i >= MAX) continue; const p = pack(f), k = f.act / go; if (f.kind === 'ember') p[3][0] = Math.max(.001, k); else if (f.kind === 'mist') p[3][0] = -Math.max(.001, k); else if (!f.side) p[1][3] *= 1 - k; inst.set(p.flat(), i++ * 20); }
+    for (const f of fx) { const go = FX[f.kind][1]; if (f.echo && !f.side || !go || f.act > go || i >= MAX) continue; const p = pack(f), k = f.act / go; if (f.kind === 'ember') p[3][0] = Math.max(.001, k); else if (f.kind === 'mist') p[3][0] = -Math.max(.001, k); else if (!f.side) p[1][3] *= 1 - k; inst.set(p.flat(), i++ * 20); }
     for (const b of here) if (b.kind !== 'crystal' && i < MAX) inst.set(pack(b).flat(), i++ * 20);
     u = use('wings'); gl.bindBuffer(gl.ARRAY_BUFFER, instB); gl.bufferSubData(gl.ARRAY_BUFFER, 0, inst, 0, i * 20); gl.bindVertexArray(vWings); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 58, i);
     u = use('shards'); gl.bindVertexArray(vShards);
     for (const b of [...here, ...fx]) if (b.kind === 'crystal') { const p = pack(b); if (b.ice > 0) p[2] = [.9, 1.05, 1.2, .8]; gl.uniform4fv(u.uA, p[0]); gl.uniform4fv(u.uB, p[1]); gl.uniform4fv(u.uC, p[2]); gl.uniform4fv(u.uE, p[4]); gl.uniform2fv(u.uHit, b.hit); gl.uniform2f(u.uLand, b.land || 0, VH - 5); gl.uniform1f(u.uT, b.act); gl.drawArrays(gl.TRIANGLES, 0, SHARDS.t.length); }
     u = use('bits'); gl.uniform1f(u.uUnit, unit); gl.bindVertexArray(vDust);
-    for (const f of fx) { const [, , shape, n] = FX[f.kind]; if (n === undefined) continue; const p = pack(f); gl.uniform1i(u.uKind, shape); gl.uniform4fv(u.uA, p[0]); gl.uniform4fv(u.uB, p[1]); gl.uniform1f(u.uT, f.act); gl.drawArrays(gl.POINTS, 0, level > 1 ? Math.ceil(n * .6) : n); }
+    for (const f of fx) { const [, , shape, n] = FX[f.kind]; if (n === undefined) continue; const p = pack(f); gl.uniform1i(u.uKind, shape); gl.uniform4fv(u.uA, p[0]); gl.uniform4fv(u.uB, p[1]); gl.uniform1f(u.uT, f.act); if (f.echo) gl.drawArrays(gl.POINTS, f.from || 0, level > 1 ? Math.ceil(f.n * .6) : f.n); else gl.drawArrays(gl.POINTS, 0, level > 1 ? Math.ceil(n * .6) : n); }
     ADD(); u = use('rain'); gl.uniform1f(u.uUnit, unit); gl.bindVertexArray(vDust);
-    for (const f of fx) if (f.kind === 'rain') { const p = pack(f); gl.uniform4fv(u.uA, p[0]); gl.uniform4fv(u.uB, p[1]); gl.uniform1f(u.uT, f.act); gl.drawArrays(gl.POINTS, 0, level > 1 ? 100 : 170); }
+    for (const f of fx) if (f.kind === 'rain') { const p = pack(f); gl.uniform4fv(u.uA, p[0]); gl.uniform4fv(u.uB, p[1]); gl.uniform1f(u.uT, f.act); gl.drawArrays(gl.POINTS, f.echo ? f.from : 0, f.echo ? f.n : level > 1 ? 100 : 170); }
     u = use('dust');
-    for (const f of fx) if (f.kind === 'dust') { const p = pack(f); gl.uniform4fv(u.uA, p[0]); gl.uniform4fv(u.uB, p[1]); gl.uniform1f(u.uLayer, f.sp.i); gl.uniform3f(u.uHit, f.hit[0], f.hit[1], 0); gl.uniform1f(u.uT, f.act); gl.drawArrays(gl.POINTS, 0, level > 1 ? DN >> 1 : DN); }
+    for (const f of fx) if (f.kind === 'dust') { const p = pack(f); gl.uniform4fv(u.uA, p[0]); gl.uniform4fv(u.uB, p[1]); gl.uniform1f(u.uLayer, f.sp.i); gl.uniform3f(u.uHit, f.hit[0], f.hit[1], 0); gl.uniform1f(u.uT, f.act); gl.drawArrays(gl.POINTS, 0, f.echo ? Math.min(DN, f.n) : level > 1 ? DN >> 1 : DN); }
     ADD(); if (!stage) drawCages(1);
     if (net.a > 0) { ADD(); u = use('net'); gl.uniform4f(u.uA, net.x, net.y, netR(), net.a); gl.uniform4f(u.uB, net.sx, net.sy, net.lit, clamp((net.scale - .48) / .52)); gl.bindVertexArray(vNet); gl.drawArrays(gl.POINTS, 0, nt.length / 4); }
   }
