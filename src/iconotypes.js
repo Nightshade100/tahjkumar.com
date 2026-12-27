@@ -717,7 +717,7 @@ async function start() {
   const LIST = [
     ...STEPS.total.map((g, i) => [`total${g}`, CALLED.total[i], g, total, `Catch ${g.toLocaleString()} butterflies`]),
     ...names.flatMap(k => STEPS[k === 'nova' ? k : 'type'].map((g, i) => [`${k}${g}`, CALLED[k][i], g, () => feats.n[k], `Catch ${g} ${KINDS[k].name}`])),
-    ...names.map(k => [`set${k}`, CALLED[k][3], 7, () => feats.top['cage' + k] || 0, `Trap all seven ${KINDS[k].name} in cages at the same time`]), ...MORE.map(([id, name, text, g, v]) => [id, name, g, v, text]),
+    ...names.map(k => [`set${k}`, CALLED[k][3], 7, () => feats.top['cage' + k] || 0, `Trap all seven ${KINDS[k].name} at the same time`]), ...MORE.map(([id, name, text, g, v]) => [id, name, g, v, text]),
   ];
   const keepFeats = () => { try { localStorage.setItem(FEATS, JSON.stringify(feats)); } catch {} }, earned = () => LIST.filter(f => feats.done[f[0]]).length;
   let fresh = [], earnT = 0;
