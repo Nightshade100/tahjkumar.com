@@ -3,7 +3,7 @@ import SHARDS from './iconotypes-shards.json';
 import MEAN from './mean.json';
 import ATLAS from './species.json';
 import LOG from './log.json';
-import { sound, setSound, setSoon, falling, gardenSounds, backgroundMusic, volume, soundLink } from './iconotypes-sound.js';
+import { sound, setSound, setHush, setSoon, falling, gardenSounds, backgroundMusic, volume, soundLink } from './iconotypes-sound.js';
 
 // Twelve types, seven butterflies in each. The type decides what a butterfly does; the species decides how it looks.
 // speck = trail, edge light and name colour, glow = [colour, strength]
@@ -485,7 +485,7 @@ async function start() {
     const d = net.down; if (!d || e.pointerId !== d.id) return; net.down = null;
     if (d.moved && !cancel && (stash() || stray())) return;
     if (d.moved || cancel) { if (net.hold && net.hold.mode === 'net') { if (net.hold.list.length) { net.hold.mode = 'bunch'; net.hold.t = 7; net.hold.riding = false; } else net.hold = null; } return; }
-    if (near(e.clientX, e.clientY)) popBunch(); else { const b = under(e.clientX, e.clientY), c = b ? null : cageAt(e.clientX, e.clientY); if (b) touch(b); else if (c) letOut(c); }
+    if (near(e.clientX, e.clientY)) { if (tapNote(d)) return; if (!net.plain) popBunch(); else if (net.hold && net.hold.mode === 'bunch') { sound('scoop', { i: 1, vol: .6, pan: net.hold.x / VW * 2 - 1 }); letGo(); } } else { const b = under(e.clientX, e.clientY), c = b ? null : cageAt(e.clientX, e.clientY); if (b) { if (!net.plain) touch(b); } else if (c) letOut(c); }
   }
   function popBunch() {                                             // one after another from the middle, bursting outwards so that what they grow is spread along the ground
     const h = net.hold; if (!h || h.mode !== 'bunch' || net.queue.length) return; h.t = 99; const alone = h.list.length === 1; noteNet(h.list); if (!alone || h.list[0].kind === 'nova') falling(h.list.length, .075, h.x / VW * 2 - 1);
@@ -917,9 +917,9 @@ async function start() {
   const fullSet = () => { const k = cages[0].b && cages[0].b.kind; return k && cages.every(c => c.b && c.in === 1 && c.b.fade > .9 && c.b.kind === k) && new Set(caged().map(b => b.sp)).size === 7 ? k : null; };
   function stepMood(dt) {
     const k = fullSet();
-    if (theme && k !== theme) { theme = null; document.body.classList.remove('mood'); }
+    if (theme && k !== theme) { theme = null; setHush(); document.body.classList.remove('mood'); }
     if (k && !theme && !freeing && !open) {                           // the colour starts at the cage that was filled last and runs outwards; on a later visit it is simply there
-      theme = mood.k = k; const from = placed < 0 ? 3 : placed; cages.forEach(c => { c.theme = k; c.after = Math.abs(c.i - from) * (placed < 0 ? 0 : .22); c.told = placed < 0; }); document.body.classList.add('mood'); noteCages(7); if (placed >= 0) { sound('level', { vol: .5 }); setSound(k); } else if (k === 'nova' || k === 'mist') cages.forEach(c => SPILL[k].burst(c, true)); mood.next = 2.2; check(); placed = -1;
+      theme = mood.k = k; const from = placed < 0 ? 3 : placed; cages.forEach(c => { c.theme = k; c.after = Math.abs(c.i - from) * (placed < 0 ? 0 : .22); c.told = placed < 0; }); document.body.classList.add('mood'); noteCages(7); if (placed >= 0) setSound(k); else if (k === 'nova' || k === 'mist') cages.forEach(c => SPILL[k].burst(c, true)); mood.next = 2.2; check(); placed = -1;
     }
     mood.a = clamp(mood.a + (theme ? dt / 2.8 : -dt / 2)); if (!mood.a) mood.k = theme;
     if (theme && SPILL[theme] && (mood.next -= dt) < 0) { const S = SPILL[theme]; mood.next = R(...S.every) * (reduced ? 3 : 1) * (1.6 - .6 * airy); S.drip(cages[Math.random() * 7 | 0]); }
@@ -1007,6 +1007,40 @@ async function start() {
 
   // The window changed size: the plants keep their place and their share of the height (phones only change height as the address bar hides, so nothing moves there)
   let plotW = VW, plotH = GH; addEventListener('resize', () => { const a = VW / plotW, b = GH / plotH; if (small || (a === 1 && b === 1)) return; plotW = VW; plotH = GH; for (const f of flowers) { f.x *= a; f.h *= b; f.goal *= b; f.full *= b; f.top *= b; f.g = Math.min(f.g, .99); } });
+  // ---------- With one butterfly in the net, press I (on a phone, tap the wooden net) to identify it: a field guide's note, led out from the butterfly by a line of specks ----------
+  const el2 = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; }, KNOWN = 'iconotypes-identify';
+  const card = { b: null, t: 0, age: 0, w: 0, h: 0, side: 1, el: el2('div'), line: el2('canvas'), edge: el2('canvas'), text: el2('div'), cue: el2('p', 'small'), knows: false }; card.el.id = 'facts'; card.cue.id = 'cue'; card.text.setAttribute('role', 'status'); card.el.append(card.line, card.text); document.body.append(card.el, card.cue);
+  try { card.knows = localStorage.getItem(KNOWN) === '1'; } catch {} card.cue.textContent = matchMedia('(pointer: coarse)').matches ? 'Tap the net to identify' : 'Press I to identify';
+  const inNet = () => net.on && !net.queue.length && net.hold && net.hold.list.length === 1 ? net.hold.list[0] : null;
+  function facts(b) {
+    const line = (tag, text) => { const e = el2(tag); e.textContent = text; card.text.append(e); }, known = caught[b.sp.key];
+    card.text.replaceChildren(card.edge); card.el.style.setProperty('--c', rgb(b.kind)); line('b', known ? b.sp.name : '???'); if (known) line('span', b.sp.latin); line('strong', KINDS[b.kind].name);
+    card.b = b; card.t = 6; card.age = 0; card.w = card.text.offsetWidth; card.h = card.text.offsetHeight; net.hold.t = Math.max(net.hold.t, 6.5); stepFacts(0); card.el.classList.add('on'); sound('label');
+    if (!card.knows) { card.knows = true; try { localStorage.setItem(KNOWN, '1'); } catch {} }
+  }
+  function stepFacts(dt) {
+    const now1 = inNet(); card.cue.classList.toggle('on', !!now1 && !net.full && !card.knows && !open && !panel);      // until they have found it out
+    if (!card.b) return; if ((card.t -= dt) <= 0 || now1 !== card.b) { card.b = null; card.el.classList.remove('on'); return; }
+    card.age += dt; const h = net.hold, r = Math.max(26, netR() * .62), reach = r + 48, fits = s => s > 0 ? h.x + reach + card.w < VW - 12 : h.x - reach - card.w > 12; if (!fits(card.side)) card.side = fits(-card.side) ? -card.side : h.x < VW / 2 ? 1 : -1;
+    const s = card.side, over = !fits(s), up = h.y - r - card.h - 40 > 8, ty = over ? (up ? h.y - r - card.h - 40 : Math.min(h.y + r + 34, VH - card.h - 12)) : clamp(h.y - r - 46, 12, Math.max(12, VH - card.h - 12)), my1 = ty + 26 - h.y, tx = over ? clamp(h.x - 44, 16, Math.max(16, VW - 16 - card.w)) : s > 0 ? Math.min(h.x + reach, VW - 12 - card.w) : Math.max(12, h.x - reach - card.w), ex = (s > 0 ? tx : tx + card.w) - h.x;
+    card.text.style.transform = `translate(${tx.toFixed(1)}px, ${ty.toFixed(1)}px)`;
+    // the box: the same specks all the way round, starting where the line meets it and closing on the far side
+    { const w = card.w, H = card.h, z = card.edge, P = 6, d = Math.min(2, devicePixelRatio || 1), e = z.getContext('2d'); if (z.width !== Math.round((w + 2 * P) * d) || z.height !== Math.round((H + 2 * P) * d)) { z.width = Math.round((w + 2 * P) * d); z.height = Math.round((H + 2 * P) * d); z.style.setProperty("width", w + 2 * P + "px", "important"); z.style.setProperty("height", H + 2 * P + "px", "important"); }
+      e.setTransform(d, 0, 0, d, P * d, P * d); e.clearRect(-P, -P, w + 2 * P, H + 2 * P); e.fillStyle = rgb(card.b.kind); const q = 14, arc = Math.PI * q / 2, sides = [w - 2 * q, arc, H - 2 * q, arc, w - 2 * q, arc, H - 2 * q, arc], round = sides.reduce((a, b) => a + b), n = Math.round(round / 3.6);
+      const at = v => { let k = 0; v = (v % round + round) % round; while (v > sides[k]) v -= sides[k++]; const t = v / q; return k === 0 ? [q + v, 0] : k === 1 ? [w - q + q * Math.sin(t), q - q * Math.cos(t)] : k === 2 ? [w, q + v] : k === 3 ? [w - q + q * Math.cos(t), H - q + q * Math.sin(t)] : k === 4 ? [w - q - v, H] : k === 5 ? [q - q * Math.sin(t), H - q + q * Math.cos(t)] : k === 6 ? [0, H - q - v] : [q - q * Math.cos(t), q - q * Math.sin(t)]; };
+      const half = sides[0] + arc, from = over ? (up ? half + sides[2] + arc + (w - q - (h.x - tx)) : h.x - tx - q) : s > 0 ? round - arc - (26 - q) : half + 26 - q, far = (reduced ? 1 : clamp((card.age - .2) / .4)) * n / 2;
+      for (let k = 0; k < n; k++) { const m = k <= n / 2 ? k : k - n; if (Math.abs(m) > far) continue; const [x, y] = at(from + m * round / n), j = Math.sin(k * 12.9898); e.globalAlpha = .5 + .45 * Math.abs(Math.sin(k * 3.7 + now * 1.1)); e.beginPath(); e.arc(x + j * .3, y + Math.sin(k * 7.1) * .3, 1.05 + j * .3, 0, 6.29); e.fill(); } }
+    // the line: out from the butterfly at a slant, then level to the name
+    const S = 300, q = Math.min(2, devicePixelRatio || 1), c = card.line, g = c.getContext('2d'); if (c.height !== S * q) { c.width = c.height = S * q; } c.style.transform = `translate(${(h.x - S / 2).toFixed(1)}px, ${(h.y - S / 2).toFixed(1)}px)`; g.setTransform(q, 0, 0, q, S / 2 * q, S / 2 * q); g.clearRect(-S / 2, -S / 2, S, S);
+    if (over) { const y0 = up ? -r * .75 : r * .9, y1 = up ? ty + card.h - h.y : ty - h.y, n = Math.abs(y1 - y0) * (reduced ? 1 : clamp(card.age / .28)); g.fillStyle = rgb(card.b.kind); for (let v = 0, k = 0; v < n; v += 3.4, k++) { g.globalAlpha = .55 + .4 * Math.abs(Math.sin(k * 7.3 + now * 1.4)); g.beginPath(); g.arc(Math.sin(k * 12.9898) * .4, y0 + (up ? -v : v), 1, 0, 6.29); g.fill(); } return; }
+    const bx = ex - 26 * s, len0 = Math.hypot(bx, my1) || 1, from = Math.min(r * .8, len0 * .6), ax = bx / len0 * from, ay = my1 / len0 * from, l1 = len0 - from, all = l1 + 26, grown = all * (reduced ? 1 : clamp(card.age / .28)); g.fillStyle = rgb(card.b.kind);
+    for (let v = 0, k = 0; v <= grown; v += 3.4, k++) { const u = v / l1, x = u < 1 ? ax + (bx - ax) * u : bx + (v - l1) * s, y = u < 1 ? ay + (my1 - ay) * u : my1, j = Math.sin(k * 12.9898) * .5; g.globalAlpha = .55 + .4 * Math.abs(Math.sin(k * 7.3 + now * 1.4)); g.beginPath(); g.arc(x + j * .5, y + j * .7, .95 + j * .35, 0, 6.29); g.fill(); }
+  }
+  const identify = () => { const b = inNet(); if (!b) return false; if (card.b === b) card.t = 0; else facts(b); return true; };
+  addEventListener('keydown', e => { if ((e.key === 'i' || e.key === 'I') && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !open && !panel) identify(); });
+  // A tap on the wooden net, on a phone: the note first; a second tap while it shows does what a tap has always done
+  function tapNote(d) { const b = inNet(); if (!d.touch || net.full || !b || card.b === b) return false; facts(b); return true; }
+
   // ---------- Loop ----------
   const use = k => { gl.useProgram(progs[k].p); const u = progs[k].u; gl.uniform2f(u.uView, VW, VH); if (u.uDpr) gl.uniform1f(u.uDpr, dpr); if (u.uTime) gl.uniform1f(u.uTime, now); return u; };
   const lightU = new Float32Array(32), iceU = new Float32Array(18); let last = performance.now(), sum = 0, n = 0, slow = 0;
@@ -1083,7 +1117,7 @@ async function start() {
     });
     for (let k = flock.length; k--;) if (flock[k].done) flock.splice(k, 1);
     if (freeing && !flock.some(b => b.guest)) { freeing = false; [...flock].sort(() => Math.random() - .5).forEach((b, i) => restock(b, .8 + i * (small ? .75 : .42) + R(0, .5))); }      // all gone: the garden fills up again as it did at the start
-    if (tagged) { if ((tagT -= dt) <= 0 || tagged.fade < .5) { $('tag').classList.remove('on'); tagged = null; } else follow(); }
+    stepFacts(dt); if (tagged) { if ((tagT -= dt) <= 0 || tagged.fade < .5) { $('tag').classList.remove('on'); tagged = null; } else follow(); }
     cvs.style.cursor = net.on ? 'none' : pull && pull.on ? 'grabbing' : under(mx, my) || cageAt(mx, my) ? 'pointer' : pull ? 'grabbing' : plantAt(mx, my) ? 'grab' : '';
   }
   const wetness = f => { const t = clamp((f.act - .9) / 1.2), o = clamp((6 - f.act) / 2.2); return t * t * (3 - 2 * t) * o * o * (3 - 2 * o) * (f.echo ? (f.n > 1 ? .7 : .06) : 1); };      // how much a shower is freshening the plants under it

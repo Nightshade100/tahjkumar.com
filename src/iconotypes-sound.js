@@ -5,7 +5,9 @@ const CUTS = { core: {dust:[0.12,3.164],tap:[3.4037,1.549],open:[5.0729,1.661],c
 // All seven of a type in the cages: a longer sound for each type (Nova keeps its own). One small file each, fetched when the cages start to fill up with that type
 const SETS = { sol: '43193cf2',ember: '138b6e77',bloom: '9f6b2a67',dust: 'f75f0373',leaf: 'd8473f78',rain: '0c6839e8',frost: '2e17d07d',crystal: '0b2f45b7',snow: '1fcc23cc',mist: 'eb8ff679',twin: '9452e586' }; for (const k in SETS) { FILES['set-' + k] = `/projects/iconotypes/sets/${k}.mp3?v=${SETS[k]}`; CUTS['set-' + k] = { ['set-' + k]: [0, 9] }; }
 export const setSoon = k => { if (k in SETS) load('set-' + k); };
-export const setSound = k => k === 'nova' ? sound('nova', { vol: .3, wait: .05 }) : sound('set-' + k, { vol: k === 'rain' ? .45 : .4, wait: .05 });
+let set = null;                                                      // the full set's sounds that are playing, so that they can fade if one is let out again
+export function setSound(k) { const mine = set = { on: true, gains: [] }, keep = { for: mine }; sound('level', { vol: .5, ...keep }); if (k === 'nova') sound('nova', { vol: .3, wait: .05, ...keep }); else sound('set-' + k, { vol: k === 'rain' ? .45 : .4, wait: .05, ...keep }); }
+export function setHush() { if (!set) return; set.on = false; if (ctx) for (const g of set.gains) { const t = ctx.currentTime, v = g.gain.value; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(v, t); g.gain.setTargetAtTime(0, t, .32); } set = null; }
 // Real recordings for the buttons, a few takes of each so that none repeats exactly
 const TAKES = { tap: 4, open: 4, close: 4, clear: 4, unlock: 0 }, SAME = { cancel: 'tap', netOn: 'tap', netOff: 'tap', link: 'tap', soundOn: 'tap' }, turn = {}, FLIES = ['dust', 'crystal', 'sol', 'bloom', 'frost', 'ember', 'leaf', 'rain', 'snow', 'mist', 'twin'];
 const SCALE = [57, 59, 62, 64, 66, 69, 71, 74, 76, 78, 81, 83, 86, 88, 90, 93, 95, 98, 100, 102, 105, 107, 110], NOTES = [['scoopB', 57], ['scoopL', 64], ['scoop0', 71], ['scoop1', 79], ['scoop2', 87], ['scoopT', 95], ['scoopU', 104]];      // the net's climb: 23 notes, as many as there are butterflies
@@ -42,10 +44,11 @@ function tick() {                                                  // called whe
   const t = ctx.currentTime; bed.gain.cancelScheduledValues(t); bed.gain.setValueAtTime(0, t); bed.gain.linearRampToValueAtTime(SOFT * (song.volume ?? 1), t + 4);
   tune.src = MUSIC + encodeURIComponent(song.song); tune.play().catch(() => {});
 }
-function start(bank, name, { pan = 0, vol = 1, rate = 1, wait = 0 } = {}) {
+function start(bank, name, { pan = 0, vol = 1, rate = 1, wait = 0, for: owner } = {}) {
+  if (owner && !owner.on) return;
   const [from, len] = CUTS[bank][name], s = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime + .003 + wait; s.buffer = ready[bank]; s.playbackRate.value = rate;
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .003); let end = g; if (ctx.createStereoPanner) { end = ctx.createStereoPanner(); end.pan.value = Math.max(-.4, Math.min(.4, pan * .4)); g.connect(end); }
-  s.connect(g); end.connect(out); s.start(t, from, len); const was = last[name]; if (was && !/^(scoop|wood|last)/.test(name)) was.gain.setTargetAtTime(was.gain.value * .35, t, .25); last[name] = g; s.onended = () => { if (last[name] === g) delete last[name]; end.disconnect(); };      // the same sound again: the earlier one steps back
+  s.connect(g); end.connect(out); s.start(t, from, len); const was = last[name]; if (was && !/^(scoop|wood|last)/.test(name)) was.gain.setTargetAtTime(was.gain.value * .35, t, .25); last[name] = g; if (owner) owner.gains.push(g); s.onended = () => { if (last[name] === g) delete last[name]; end.disconnect(); };      // the same sound again: the earlier one steps back
 }
 // A whole bunch popping: one wooden run downwards, a note for each butterfly, that always ends on a longer one. Big bunches start higher and end lower
 const RUN = [50, 52, 54, 57, 59, 62, 64, 66, 69, 71, 74, 76, 78, 81, 83, 86, 88, 90, 93, 95, 98, 100, 102], WOOD = [50, 57, 64, 71, 78, 86, 95], LAST = [50, 57, 62];
