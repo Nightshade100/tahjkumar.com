@@ -629,7 +629,7 @@ async function start() {
     for (const sp of ALL) { const li = el('li'), a = el('a', '', sp.name); a.href = 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(sp.file.replace(/ /g, '_')); a.target = '_blank'; a.rel = 'noopener'; li.append(a, `: ${sp.by}, ${sp.licence}${sp.tinted ? ', recoloured' : ''}`); $('credits').append(li); }
   }
   function tally() {
-    const n = have(); $('count').textContent = `${n}/${TOTAL}`; $('count').setAttribute('aria-label', `Gallery: ${n} of ${TOTAL} butterflies caught`); if (!built2) return;
+    const n = have(); $('count').textContent = `${n}/${TOTAL}`; $('count').setAttribute('aria-label', `${n}/${TOTAL} butterflies caught, open the gallery`); if (!built2) return;
     $('total').textContent = `${n} of ${TOTAL} caught`; $('free').hidden = !n;
     for (const k of names) { const m = BY[k].filter(s => caught[s.key]).length, [title, x] = heads[k]; title.className = m ? 'type' : 'type no'; title.textContent = m ? KINDS[k].name : '???'; x.textContent = `${m}/${BY[k].length}`; }
     for (const sp of ALL) { const [c, im, [b, i]] = cells[sp.key], t = caught[sp.key] || 0; c.className = t ? 'on' : ''; im.alt = t ? sp.name : 'Not caught yet'; b.textContent = t ? sp.name : '???'; i.textContent = t ? sp.latin : ''; if (t) { c.tabIndex = 0; c.setAttribute('role', 'button'); c.setAttribute('aria-haspopup', 'dialog'); } else { c.removeAttribute('tabindex'); c.removeAttribute('role'); c.removeAttribute('aria-haspopup'); } }
@@ -694,6 +694,7 @@ async function start() {
   $('clear').addEventListener('click', () => { const on = !$('sure').classList.contains('on'); sound(on ? 'tap' : 'cancel'); sure(on); });
   $('no').addEventListener('click', () => { sound('cancel'); sure(false); }); $('yes').addEventListener('click', () => { if (!$('sure').classList.contains('on')) return; sound('clear'); sure(false); clearGarden(); });
   $('net').addEventListener('click', e => { sure(false); if (net.on && net.own && !net.plain) { net.down = null; letGo(); net.plain = true; net.full = false; dress(); sound('netOn', { rate: 1.12 }); return; } if (!net.on) { const q = $('net').getBoundingClientRect(); net.x = net.tx = e.clientX || q.left; net.y = net.ty = (e.clientY || q.top) + (small ? 90 : 0); } sound(net.on ? 'netOff' : 'netOn'); toggleNet(!net.on); });
+  cvs.addEventListener('webglcontextrestored', () => location.reload()); cvs.addEventListener('webglcontextlost', e => e.preventDefault());
   gardenSounds(); backgroundMusic(); volume($('sound')); soundLink($('back'), 'back');
   addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (reading) { shutPage(); return; } if ($('release').classList.contains('on')) { asking(false); return; } if (open) { sound('open'); atlas(false); return; } if (panel) { sound('open'); showFeats(false); return; } toggleNet(false); sure(false); });
   addEventListener('pointerdown', e => { if (!e.target.closest('#sure, #clear')) sure(false); if (!e.target.closest('#release, #free')) asking(false); });
@@ -737,7 +738,7 @@ async function start() {
   const keepFeats = () => { try { localStorage.setItem(FEATS, JSON.stringify(feats)); } catch {} }, earned = () => LIST.filter(f => feats.done[f[0]]).length;
   let fresh = [], earnT = 0;
   function check(quiet) {
-    top('gallery', have()); top('same', most()); const got = LIST.filter(([id, , g, v]) => !feats.done[id] && v() >= g); for (const [id] of got) feats.done[id] = 1; keepFeats(); $('feats').lastElementChild.textContent = `${earned()}/${LIST.length}`; if (panel) paint();
+    top('gallery', have()); top('same', most()); const got = LIST.filter(([id, , g, v]) => !feats.done[id] && v() >= g); for (const [id] of got) feats.done[id] = 1; keepFeats(); $('feats').lastElementChild.textContent = `${earned()}/${LIST.length}`; $('feats').setAttribute('aria-label', `${earned()}/${LIST.length} achievements`); if (panel) paint();
     if (!got.length || quiet) return; const box = $('earned'); if (!box.classList.contains('on')) { fresh = []; sound('unlock', { vol: .6 }); medal(got[0][0]); }
     fresh.push(...got); const [, name, , , text] = fresh[0]; box.lastElementChild.replaceChildren(el('b', '', name), el('span', '', fresh.length > 1 ? `and ${fresh.length - 1} more` : text)); box.classList.add('on'); clearTimeout(earnT); earnT = setTimeout(() => box.classList.remove('on'), 5200);
   }

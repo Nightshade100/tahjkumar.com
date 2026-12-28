@@ -835,7 +835,7 @@ if (wantGames()) begin('games');
 
 // ---------- 6. Loop ----------
 const clock = new THREE.Clock();
-let lastFly = 0, started = false, frames = 0, thinned = false, lastT = 0, frameDt = 1;
+let lastFly = 0, started = false, frames = 0, thinned = false, lastT = 0, frameDt = 1, crawl = 0, tPrev = 0;
 function frame() {
   const t = clock.getElapsedTime(), tt = reduced ? 0 : t;
   const dtReal = Math.min(t - lastT, .05);
@@ -890,7 +890,9 @@ function frame() {
     const later = () => { if (reduced) return; const f = makeFly(); f.ready.then(() => { fly = f; }); };
     setTimeout(() => window.requestIdleCallback ? requestIdleCallback(later, { timeout: 1500 }) : later(), FLY_TEST ? 1500 : 4500);
   }
-  requestAnimationFrame(frame);
+  // A computer drawing this without a graphics card manages only a few pictures a second. Pausing between them leaves it free to answer clicks and keys
+  if (thinned) { crawl += (frameDt >= 2 && t - tPrev > .125 ? 1 : -1); crawl = Math.max(0, Math.min(12, crawl)); } tPrev = t;
+  if (crawl > 6) setTimeout(() => requestAnimationFrame(frame), 200); else requestAnimationFrame(frame);
 }
 
 await Promise.all([simReady, renderer.compileAsync(scene, camera)]);
@@ -906,4 +908,5 @@ if (!reduced && !wantGames() && +getComputedStyle(srcImg).opacity < .05) {
   trail.fill(1); trailMax = 1;                        // start dissolved → image forms as dust gathers
 }
 clock.start();
+cvs.addEventListener('webglcontextrestored', () => location.reload());      // the graphics card was reset (sleep, driver update): start afresh instead of staying blank
 requestAnimationFrame(frame);
