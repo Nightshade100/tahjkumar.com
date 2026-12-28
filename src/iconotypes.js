@@ -188,7 +188,12 @@ async function start() {
         o = vec4(vC.rgb * vC.a * m, 0.);
       }`],
     flower: [`${COMMON}
-      layout(location=0) in vec4 aP; layout(location=1) in vec4 uF; layout(location=2) in vec4 uPetal; layout(location=3) in vec4 uX; uniform float uTime, uUnit; out vec4 vC;                                   // aP: part (0 stem, 1 bloom, 2 heart), x, y, seed · uF: x, height, growth, lean
+      layout(location=0) in vec4 aP; layout(location=1) in vec4 uF; layout(location=2) in vec4 uPetal; layout(location=3) in vec4 uX; layout(location=4) in vec4 uK; uniform float uTime, uUnit; out vec4 vC;                                   // aP: part (0 stem, 1 bloom, 2 heart), x, y, seed · uF: x, height, growth, lean
+      float cutAway(inout vec2 q, vec4 K, float s) {                                                                              // K: seconds since it was cut, which way the breeze goes, its height
+        if (K.x <= 0.) return 1.;
+        float hf = clamp((uView.y + 4. - q.y) / max(K.z, 1.), 0., 1.15), r = fract(s * 57.31), r2 = fract(s * 113.7 + .37), e = max(0., K.x - (1.05 - hf) * .8 - r * .42);
+        q += vec2(K.y * (13. * e + (22. + 40. * r2) * e * e), -(24. * r + 5.) * e + sin(e * 3.2 + s * 40.) * 7. * min(1., e * 1.6)); return 1. - smoothstep(.25, 1.55, e);
+      }
       void main() {
         float g = uF.z, t = aP.x < .5 ? min(aP.y, g) : g, open_ = smoothstep(.62, 1., g); vec2 q = vec2(uF.x + uF.w * uF.y * t * t, uView.y + 4. - uF.y * t);
         if (aP.x > .5) q += aP.yz * 21. * uX.z * uUnit * open_; else if (aP.z != 0.) q += vec2(aP.z, -abs(aP.z) * .55) * 26. * min(1., uX.z) * uUnit * smoothstep(aP.y, aP.y + .3, g);
@@ -196,10 +201,15 @@ async function start() {
         vec3 pc = uX.y > .5 ? .68 + .36 * cos(6.2832 * (uTime * .045 + aP.w * .12 + length(aP.yz) * .22 * step(.5, aP.x) + vec3(0., .36, .68))) : uPetal.rgb;            // Nova's star keeps changing colour
         vec3 c = aP.x < .5 ? mix(vec3(.55), pc, .35) * .55 * min(1., uPetal.a * 1.5) : (aP.x < 1.5 ? mix(pc, vec3(1.), .36 * aP.w) * .95 : vec3(1., .9, .7)) * uPetal.a;
         c = mix(c, vec3(.66, .86, 1.) * (.3 * uX.w + .9 * max(c.r, max(c.g, c.b))), uX.x * .85);
-        vC = vec4(c * (.82 + .18 * sin(uTime * (1. + aP.w) + aP.w * 40.)) * smoothstep(0., .08, g), 1.); gl_PointSize = (aP.x < .5 ? 1.5 : 1.8) * uDpr; gl_Position = vec4(q.x / uView.x * 2. - 1., 1. - q.y / uView.y * 2., 0., 1.);
+        vC = vec4(c * (.82 + .18 * sin(uTime * (1. + aP.w) + aP.w * 40.)) * smoothstep(0., .08, g) * cutAway(q, uK, aP.w + aP.y * .37 + aP.z * .71), 1.); gl_PointSize = (aP.x < .5 ? 1.5 : 1.8) * uDpr; gl_Position = vec4(q.x / uView.x * 2. - 1., 1. - q.y / uView.y * 2., 0., 1.);
       }`, `${FHEAD} in vec4 vC; void main() { ${DOT} o = vec4(vC.rgb * g, 0.); }`],
     fern: [`${COMMON}
-      layout(location=0) in vec4 aP; layout(location=1) in vec4 aQ; layout(location=2) in vec4 uF; layout(location=3) in vec4 uPetal; layout(location=4) in vec4 uX; uniform float uTime; out vec4 vC;          // aP: point on the stalk, reach of the leaflet from it · aQ: along the frond, delay, seed, how far out on the leaflet
+      layout(location=0) in vec4 aP; layout(location=1) in vec4 aQ; layout(location=2) in vec4 uF; layout(location=3) in vec4 uPetal; layout(location=4) in vec4 uX; layout(location=5) in vec4 uK; uniform float uTime; out vec4 vC;          // aP: point on the stalk, reach of the leaflet from it · aQ: along the frond, delay, seed, how far out on the leaflet
+      float cutAway(inout vec2 q, vec4 K, float s) {                                                                              // K: seconds since it was cut, which way the breeze goes, its height
+        if (K.x <= 0.) return 1.;
+        float hf = clamp((uView.y + 4. - q.y) / max(K.z, 1.), 0., 1.15), r = fract(s * 57.31), r2 = fract(s * 113.7 + .37), e = max(0., K.x - (1.05 - hf) * .8 - r * .42);
+        q += vec2(K.y * (13. * e + (22. + 40. * r2) * e * e), -(24. * r + 5.) * e + sin(e * 3.2 + s * 40.) * 7. * min(1., e * 1.6)); return 1. - smoothstep(.25, 1.55, e);
+      }
       void main() {
         float g = clamp((uF.z - aQ.y) / (1. - aQ.y), 0., 1.) * 1.02, lean = uF.w; vec2 p = aP.xy + aP.zw * smoothstep(aQ.x, aQ.x + .28, g * 1.28);
         vec2 q = vec2(uF.x + (p.x + lean * p.y * p.y) * uF.y, uView.y + 4. - p.y * uF.y); float up = uView.y - q.y;
@@ -208,7 +218,7 @@ async function start() {
         vC = vec4((mix(uPetal.rgb, mix(vec3(.72, .95, .82), vec3(1.), pale), mix(.55, .26, pale) * aQ.x) * uPetal.a * (1. - .25 * max(aQ.w, 0.)) * mix(1., .45 + .75 * aQ.x, frost) + vec3(.8, .92, 1.) * glint * min(1., uPetal.a * 1.6)) * (.9 + .1 * sin(uTime * (.6 + aQ.z) + aQ.z * 40.)) * smoothstep(aQ.x, aQ.x + .1, g * 1.1), 1.);
         if (warm > .5) vC.rgb = mix(uPetal.rgb, vec3(1., .8, .36), heat) * uPetal.a * (.3 + .8 * smoothstep(0., .25, heat)) * (.8 + .2 * sin(uTime * (1.6 + 2. * aQ.z) + aQ.z * 60.)) * smoothstep(aQ.x, aQ.x + .1, g * 1.1);            // Ember's: from deep red to hot yellow, flickering
         vC.rgb = mix(vC.rgb, vec3(.66, .86, 1.) * (smoothstep(aQ.x, aQ.x + .1, g * 1.1) * .2 * uX.w + .95 * max(vC.r, max(vC.g, vC.b))), uX.x * .85);
-        gl_PointSize = (1.5 + 1.3 * glint) * uDpr; gl_Position = vec4(q.x / uView.x * 2. - 1., 1. - q.y / uView.y * 2., 0., 1.);
+        vC.rgb *= cutAway(q, uK, aQ.z + aQ.x * .37); gl_PointSize = (1.5 + 1.3 * glint) * uDpr; gl_Position = vec4(q.x / uView.x * 2. - 1., 1. - q.y / uView.y * 2., 0., 1.);
       }`, `${FHEAD} in vec4 vC; void main() { ${DOT} o = vec4(vC.rgb * g, 0.); }`],
     stars: [`${COMMON}
       layout(location=0) in vec4 aP; uniform vec4 uA; uniform float uT, uTime; out vec4 vC;                                           // Nova: its light scatters across the sky and stays a while
@@ -231,6 +241,16 @@ async function start() {
         gl_Position = uB.w * aP.z < 0. ? vec4(2., 2., 0., 1.) : vec4(q.x / uView.x * 2. - 1., 1. - q.y / uView.y * 2., 0., 1.);
       }`, `${FHEAD} in vec4 vC; void main() { ${DOT} o = vec4(vC.rgb * g, 0.); }`],
     // The butterfly net, in the same specks as the plants: a hoop, a soft mesh bag that trails behind, and a handle
+    shears: [`${COMMON}
+      layout(location=0) in vec4 aP; uniform vec4 uA, uB; uniform float uTime; out vec4 vC;                                           // aP: x, y, which half (0 the pin), what it is + seed · uA: x y size strength · uB: how open, tilt, how lit
+      void main() {
+        float part = floor(aP.w), seed = fract(aP.w), f = aP.z * uB.x; vec2 p = mat2(cos(f), sin(f), -sin(f), cos(f)) * aP.xy + vec2(0., .62); p = mat2(cos(uB.y), sin(uB.y), -sin(uB.y), cos(uB.y)) * p;
+        float glint = pow(.5 + .5 * sin(uTime * (.9 + seed) + seed * 90.), 30.) * step(.86, fract(seed * 7.7)), a = .8 + .5 * fract(seed * 31.);
+        vec3 c = part < .5 ? vec3(.74, .97, .95) : part < 1.5 ? vec3(.36, .84, .79) : part < 2.5 ? vec3(.8, 1., .97) : part < 4.5 ? vec3(.18, .42, .4) : vec3(.72, .46, 1.);
+        a *= .84 + .16 * sin(uTime * (1. + seed) + seed * 40.); vec2 q = uA.xy + p * uA.z; vC = vec4((c * a * (1. + .4 * uB.z) + vec3(.8, .95, 1.) * glint * .7) * uA.w, 1.);
+        gl_PointSize = (1.55 + glint) * uDpr; if (part > 2.5 && part < 3.5) { vC = vec4(vec3(.014, .018, .026) * .5 * uA.w, uA.w); gl_PointSize = seed * uA.z * uDpr; } else vC.a = 0.;
+        gl_Position = vec4(q.x / uView.x * 2. - 1., 1. - q.y / uView.y * 2., 0., 1.);
+      }`, `${FHEAD} in vec4 vC; void main() { ${DOT} if (vC.a > 0.) g = 1.; o = vec4(vC.rgb * g, vC.a * .5); }`],
     net: [`${COMMON}
       layout(location=0) in vec4 aP; uniform vec4 uA, uB; uniform float uTime; out vec4 vC;                                           // aP: part (0 hoop, 1 and -1 mesh, 2 handle, 3 grip), angle or along, down the bag or across, seed · uA: x y size strength · uB: how the bag trails, how lit
       void main() {
@@ -307,7 +327,7 @@ async function start() {
   for (const [t, d] of [[.34, 1], [.52, -1]]) for (let i = 0; i < 34; i++) fl.push(0, t + R(-.02, .02), d * (i + 1) / 34, Math.random());
   for (let i = 0; i < 260; i++) { const a = R(0, 6.2832), e = Math.abs(Math.cos(a * 2.5)) ** .55, q = e * (Math.random() < .5 ? 1 : Math.sqrt(Math.random())); fl.push(1, Math.cos(a) * q, Math.sin(a) * q * .82, Math.random()); }
   for (let i = 0; i < 34; i++) { const a = R(0, 6.2832), q = .2 * Math.sqrt(Math.random()); fl.push(2, Math.cos(a) * q, Math.sin(a) * q * .82, Math.random()); }
-  const flowers = [], chills = [], PLOT = [4, 4, 4], plot = {}, beds = {};      // everything visitors grow, no limit: each kind is drawn in one go
+  const flowers = [], chills = [], PLOT = [4, 4, 4, 4], plot = {}, beds = {};      // everything visitors grow, no limit: each kind is drawn in one go
   const bed = (shape, prog, pts, per) => { plot[shape] = gl.createBuffer(); beds[shape] = [prog, vao([[buf(new Float32Array(pts)), per], [plot[shape], PLOT, true]]), pts.length / per.reduce((a, b) => a + b)]; };
   bed('flower', 'flower', fl, [4]);
   // Nova's star: long and short rays, and a few loose sparks around it
@@ -453,7 +473,7 @@ async function start() {
   addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') gone(); });
   const under = (x, y) => { let best = null, bd = 1e9; for (const b of [...flock, ...fx]) { if (b.guest || (b.side ? b.gen >= SPLITS || b.act < .3 || b.act > 90 : b.act >= 0 || b.fade < .5)) continue; const d = Math.hypot(x - b.px, y - b.py) - b.size * .25; if (d < Math.max(24, b.size * .4) && d < bd) { bd = d; best = b; } } return best; };
   cvs.addEventListener('pointerdown', e => {
-    xy(e); if (net.on && e.button === 0) { netDown(e); return; }
+    xy(e); if (shears.on) { if (e.button === 0) snipDown(e); return; } if (net.on && e.button === 0) { netDown(e); return; }
     let b = under(mx, my); if (!b) { const c = cageAt(mx, my); if (!c) { if (e.button === 0) grip(e); return; } if (e.button === 0) { letOut(c); return; } b = c.b; }
     if (e.button === 1) { if (caught[b.sp.key]) { label(b); sound('label'); } return; }      // middle click: name one they have already found
     if (e.button === 0) touch(b);
@@ -476,7 +496,7 @@ async function start() {
   const near = (x, y) => net.hold && Math.hypot(x - net.hold.x, y - net.hold.y) < Math.max(50, netR() * 1.35);
   function release(b) { b.net = null; b.ease = 0; b.goalT = 0; b.near = false; }                                               // flies on the way it was already heading, smoothly up to its usual speed
   function letGo() { if (!net.hold) return; net.hold.list.forEach(release); net.hold = null; net.queue.length = 0; }
-  function toggleNet(on) { net.on = on; net.down = null; if (!on) letGo(); net.plain = false; net.full = !!net.own; if (on && net.a < .1) net.scale = net.full ? 1 : .48; $('net').setAttribute('aria-pressed', on); dress(); }
+  function toggleNet(on) { if (on) toggleShears(false); net.on = on; net.down = null; if (!on) letGo(); net.plain = false; net.full = !!net.own; if (on && net.a < .1) net.scale = net.full ? 1 : .48; $('net').setAttribute('aria-pressed', on); dress(); }
   function netDown(e) {
     if (net.queue.length || net.down) return; try { cvs.setPointerCapture(e.pointerId); } catch {}
     net.down = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, touch: e.pointerType !== 'mouse' }; net.tx = e.clientX; net.ty = e.clientY - lift(e); if (net.down.touch) { net.x = net.tx; net.y = net.ty; }
@@ -527,7 +547,7 @@ async function start() {
   // Twin becomes two smaller ones, which part ways and leave by opposite sides. Catch those on their way out and they split too, twice more
   const SPLITS = 3;
   function split(b) {
-    noteSplit(b); const gen = (b.gen || 0) + 1, was = b.scale || 1;
+    const gen = (b.gen || 0) + 1, was = b.scale || 1;
     for (const side of [-1, 1]) fx.push({ ...b, act: 0, side, gen, was, scale: was * .74, x: b.px, y: b.py, phase: b.phase + (side > 0 ? .5 : 0), wob: R(0, 6) });
     for (let k = 0; k < 34 - gen * 6; k++) { const a = R(0, 6.2832), v = R(14, 74); tr.set([b.px + R(-8, 8), b.py + R(-8, 8), Math.cos(a) * v, Math.sin(a) * v, ...(k % 3 ? KINDS.twin.speck : [.95, .95, 1]), now + R(0, .12)], ti++ % TN * 8); } tDirty = true;
     if (b.side) b.act = 99;
@@ -693,10 +713,11 @@ async function start() {
   $('keep').addEventListener('click', () => { sound('cancel'); asking(false); }); $('erase').addEventListener('click', () => { if ($('release').classList.contains('on')) setFree(); });
   $('clear').addEventListener('click', () => { const on = !$('sure').classList.contains('on'); sound(on ? 'tap' : 'cancel'); sure(on); });
   $('no').addEventListener('click', () => { sound('cancel'); sure(false); }); $('yes').addEventListener('click', () => { if (!$('sure').classList.contains('on')) return; sound('clear'); sure(false); clearGarden(); });
+  $('shears').addEventListener('click', e => { sure(false); if (!shears.on) { const q = $('shears').getBoundingClientRect(); shears.x = shears.tx = e.clientX || q.left; shears.y = shears.ty = (e.clientY || q.top) + (small ? 90 : 0); if (net.on) toggleNet(false); } sound(shears.on ? 'netOff' : 'netOn'); toggleShears(!shears.on); });
   $('net').addEventListener('click', e => { sure(false); if (net.on && net.own && !net.plain) { net.down = null; letGo(); net.plain = true; net.full = false; dress(); sound('netOn', { rate: 1.12 }); return; } if (!net.on) { const q = $('net').getBoundingClientRect(); net.x = net.tx = e.clientX || q.left; net.y = net.ty = (e.clientY || q.top) + (small ? 90 : 0); } sound(net.on ? 'netOff' : 'netOn'); toggleNet(!net.on); });
   cvs.addEventListener('webglcontextrestored', () => location.reload()); cvs.addEventListener('webglcontextlost', e => e.preventDefault());
   gardenSounds(); backgroundMusic(); volume($('sound')); soundLink($('back'), 'back');
-  addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (reading) { shutPage(); return; } if ($('release').classList.contains('on')) { asking(false); return; } if (open) { sound('open'); atlas(false); return; } if (panel) { sound('open'); showFeats(false); return; } toggleNet(false); sure(false); });
+  addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (reading) { shutPage(); return; } if ($('release').classList.contains('on')) { asking(false); return; } if (open) { sound('open'); atlas(false); return; } if (panel) { sound('open'); showFeats(false); return; } toggleNet(false); toggleShears(false); sure(false); });
   addEventListener('pointerdown', e => { if (!e.target.closest('#sure, #clear')) sure(false); if (!e.target.closest('#release, #free')) asking(false); });
   function found(sp) {                                              // first time only: "You found Paper kite" at the top, the tally at the bottom
     caught[sp.key] = (caught[sp.key] || 0) + 1; save(); feats.n[sp.kind]++; if (sp.kind !== 'nova') { recent.push(sp.kind); if (recent.length > 6) recent.shift(); } roll(sp); check(); if (caught[sp.key] > 1) return;
@@ -716,7 +737,7 @@ async function start() {
     ['gallery', 'Collector', 'Catch all 84 species to unlock the golden net', 84, () => Math.max(have(), at('gallery')())],
     ['rainbow', 'One of each', 'Pop all 11 types in one go, Nova not needed', 11, at('rainbow')],
     ['haul', 'Full net', 'Pop 20 butterflies in one go with the golden net', 20, at('haul')],
-    ['twins', 'Family tree', 'Split every kind of Twin all seven times', 7, () => BY.twin.filter(s => feats.done['twin:' + s.key]).length],
+    ['trim', 'A little off the top', 'Trim 500 plants with the shears', 500, at('trim')],
     ['sols', 'By lamplight', 'Have four Sols glowing at the same time', 4, at('sols')],
     ['jail', 'Jailbreak', 'Let seven out of the cages and catch them all within 15 seconds', 7, at('jail')],
     ['thumb', 'Green thumb', 'Grow a plant from the 11 other types at the same time, then pop a Frost', 12, () => growing()],
@@ -729,7 +750,7 @@ async function start() {
     frost: ['Nippy', 'Cold hands', 'Frostbite', 'Deep freeze'], ember: ['Warm glow', 'Playing with fire', 'Burnout', 'Bonfire'], leaf: ['New leaf', 'Leaf it out', 'Raking it in', 'Whole tree'], rain: ['Drizzle', 'Wet socks', 'Flood warning', 'Cats and dogs'],
     snow: ['First flakes', 'Snowed in', 'Snow blind', 'Avalanche'], mist: ['Bit foggy', 'Lost in it', 'Mist opportunity', 'Whiteout'], twin: ['Seeing double', 'Spitting image', 'Double trouble', 'Family reunion'], nova: ['Wish granted', 'Stargazer', 'Astronomer', 'Whole galaxy'], total: ['Beginner', 'Net gain', 'Four figures', 'Go outside'],
   };
-  const QUIPS = { dust50: 'Check under the bed.', crystal100: 'No stones, please.', sol100: 'Should have worn a hat.', bloom100: 'Peace.', frost50: 'Warm heart.', ember100: 'Take a week off.', leaf100: 'So many leaves.', rain50: 'The worst feeling there is.', mist50: 'Hello?', mist100: 'Sorry.', twin50: 'Which one is real?', setrain: 'Mostly cats.', settwin: 'Everyone looks the same.', nova1: 'What did you wish for?', total5000: 'The real ones are out there.', haul: 'Mind the wings.', jail: 'Nobody say butterfingers.', thumb: 'No watering needed.', free: 'They said thanks.', freeall: 'Same again?', sols: 'Moths do it better.', twins: 'Who started this?' };
+  const QUIPS = { dust50: 'Check under the bed.', crystal100: 'No stones, please.', sol100: 'Should have worn a hat.', bloom100: 'Peace.', frost50: 'Warm heart.', ember100: 'Take a week off.', leaf100: 'So many leaves.', rain50: 'The worst feeling there is.', mist50: 'Hello?', mist100: 'Sorry.', twin50: 'Which one is real?', setrain: 'Mostly cats.', settwin: 'Everyone looks the same.', nova1: 'What did you wish for?', total5000: 'The real ones are out there.', haul: 'Mind the wings.', jail: 'Nobody say butterfingers.', thumb: 'No watering needed.', free: 'They said thanks.', freeall: 'Same again?', sols: 'Moths do it better.', trim: 'Just the split ends.' };
   const LIST = [
     ...STEPS.total.map((g, i) => [`total${g}`, CALLED.total[i], g, total, `Catch ${g.toLocaleString()} butterflies`]),
     ...names.flatMap(k => STEPS[k === 'nova' ? k : 'type'].map((g, i) => [`${k}${g}`, CALLED[k][i], g, () => feats.n[k], `Catch ${g} ${KINDS[k].name}`])),
@@ -742,15 +763,14 @@ async function start() {
     if (!got.length || quiet) return; const box = $('earned'); if (!box.classList.contains('on')) { fresh = []; sound('unlock', { vol: .6 }); medal(got[0][0]); }
     fresh.push(...got); const [, name, , , text] = fresh[0]; box.lastElementChild.replaceChildren(el('b', '', name), el('span', '', fresh.length > 1 ? `and ${fresh.length - 1} more` : text)); box.classList.add('on'); clearTimeout(earnT); earnT = setTimeout(() => box.classList.remove('on'), 5200);
   }
-  // Called just before a click, a net or Twin's halves change anything
+  // Called just before a click, or a net, changes anything
   let runaways = [];                                                // when each one caught lately was let out of its cage
   function noteClick(b) { if (b.loose === undefined) return; runaways = [...runaways, b.loose].filter(t => t > now - 15); top('jail', runaways.length); }
   function noteNet(list) { const by = {}; for (const b of list) (by[b.kind] ||= new Set()).add(b.sp.key); for (const k in by) feats.best[k] = Math.max(feats.best[k], by[k].size); top('rainbow', Object.keys(by).filter(k => k !== 'nova').length); top('haul', list.length); check(); }
-  function noteSplit(b) { if (!b.side) b.kin = { n: 0 }; if (b.kin && ++b.kin.n === 7) { feats.done['twin:' + b.sp.key] = 1; check(); } }
 
   // Achievements are the night sky: each type is a butterfly of stars with one achievement to a wing, and the rest are single stars below
   const WINGS = [[[-5, -6], [-27, -36], [-52, -34], [-47, -10], [-23, 1]], [[5, -6], [27, -36], [52, -34], [47, -10], [23, 1]], [[-5, 6], [-24, 7], [-40, 24], [-27, 43], [-9, 24]], [[5, 6], [24, 7], [40, 24], [27, 43], [9, 24]]];
-  const SIGN = Object.fromEntries(names.map(k => [k, k === 'nova' ? ['nova1', 'nova5', 'nova10', 'setnova'] : [`${k}10`, `${k}50`, `${k}100`, `set${k}`]])), LONE = [...STEPS.total.map(g => `total${g}`), 'gallery', 'rainbow', 'haul', 'twins', 'sols', 'jail', 'thumb', 'free', 'freeall'];
+  const SIGN = Object.fromEntries(names.map(k => [k, k === 'nova' ? ['nova1', 'nova5', 'nova10', 'setnova'] : [`${k}10`, `${k}50`, `${k}100`, `set${k}`]])), LONE = [...STEPS.total.map(g => `total${g}`), 'gallery', 'rainbow', 'haul', 'trim', 'sols', 'jail', 'thumb', 'free', 'freeall'];
   const byId = Object.fromEntries(LIST.map(f => [f[0], f])), hueOf = k => KINDS[k].speck.map(v => v * 255 | 0), DIM = [150, 166, 200], WARM = [255, 230, 184], ink = (c, a) => `rgba(${c},${a})`, reached = id => feats.done[id] ? 1 : clamp(byId[id][3]() / byId[id][2]);
   const haloes = {}, glowOf = c => haloes[c] ||= (() => { const e = el('canvas'), x = e.getContext('2d'); e.width = e.height = 64; const r = x.createRadialGradient(32, 32, 0, 32, 32, 32); for (let i = 0; i <= 12; i++) r.addColorStop(i / 12, ink(c, .8 * Math.exp(-i * i * .055) * (1 - i / 12))); x.fillStyle = r; x.fillRect(0, 0, 64, 64); return e; })();
   // The specks of one butterfly: along each wing's edge (u says how far round), a few inside, and the stars at its corners
@@ -1049,6 +1069,52 @@ async function start() {
   // A tap on the wooden net, on a phone: the note first; a second tap while it shows does what a tap has always done
   function tapNote(d) { const b = inNet(); if (!d.touch || net.full || !b || card.b === b) return false; facts(b); return true; }
 
+  // ---------- The shears: drag through the plants to thin them out, click one to cut just that one. Butterflies and cages are left alone ----------
+  const shears = { on: false, a: 0, x: 0, y: 0, tx: 0, ty: 0, open: 1, v: 0, tilt: 0, lit: 0, stroke: null, queue: [], rest: 0, heard: 0, dir: 0 };
+  const shearR = () => clamp(Math.min(VW, VH) * .0434, 42, 60), bladeX = () => Math.max(20, shearR() * .5), raise = e => e.pointerType === 'mouse' ? 0 : 52;
+  function toggleShears(on) { shears.on = on; shears.stroke = null; $('shears').setAttribute('aria-pressed', on); }
+  // How a stroke thins: it walks along the plants as the blades meet them and keeps one, then cuts whatever stands closer to it than three quarters of the usual gap there. That takes about a third or a little more, evenly, and never leaves a bare patch
+  function gapAt(x, all) { const w = 170, near = all.filter(q => Math.abs(q - x) < w).length, room = Math.min(VW, x + w) - Math.max(0, x - w); return Math.min(90, .75 * room / Math.max(1, near)); }
+  function snipDown(e) {
+    if (shears.stroke) return; try { cvs.setPointerCapture(e.pointerId); } catch {}
+    const x = shears.tx = e.clientX, y = shears.ty = e.clientY - raise(e); if (e.pointerType !== 'mouse') { shears.x = x; shears.y = y; }
+    shears.stroke = { id: e.pointerId, x0: x, y0: y, x, y, touch: e.pointerType !== 'mouse', moved: false, seen: new Set(), kept: [], all: flowers.filter(f => !f.old && f.shape !== 'star').map(f => f.x) };
+  }
+  function snipUp(e, cancel) { const s = shears.stroke; if (!s || e.pointerId !== s.id) return; shears.stroke = null; if (s.moved || cancel) return; const f = plantAt(s.x0, s.y0, s.touch ? 12 : 5); if (f) shears.queue.push(f); else shears.open = Math.min(shears.open, .25); }
+  addEventListener('pointermove', e => { if (!shears.on || (shears.stroke && e.pointerId !== shears.stroke.id)) return; shears.tx = e.clientX; shears.ty = e.clientY - raise(e); const s = shears.stroke; if (s && !s.moved && Math.hypot(shears.tx - s.x0, shears.ty - s.y0) > 7) s.moved = true; });
+  addEventListener('pointerup', e => snipUp(e)); addEventListener('pointercancel', e => snipUp(e, true));
+  function stepShears(dt) {
+    const S = shears; S.a += ((S.on ? 1 : 0) - S.a) * Math.min(1, dt * 9); if (S.a < .004 && !S.on) { S.a = 0; S.queue.length = 0; return; }
+    const k = Math.min(1, dt * 24), ox = S.x; S.x += (S.tx - S.x) * k; S.y += (S.ty - S.y) * k; if (dt > 0) S.tilt += (clamp((S.x - ox) / dt / 1400, -.3, .3) - S.tilt) * Math.min(1, dt * 8);
+    const s = S.stroke; S.lit += ((s || (S.on && plantAt(S.x, S.y, 8)) ? 1 : 0) - S.lit) * Math.min(1, dt * 10);
+    if (s && s.moved) {
+      const a = Math.min(s.x, S.tx) - bladeX(), b = Math.max(s.x, S.tx) + bladeX(), dir = S.tx < s.x ? -1 : 1, low = Math.max(s.y, S.ty);      // everything passed since the last frame, so a quick swipe misses nothing
+      const met = []; for (const f of flowers) { if (f.old || f.g < .3 || f.shape === 'star' || s.seen.has(f)) continue; const up = f.h * f.g, v = VH + 4 - low; if (v > up + 14) continue; const x = bendX(f, clamp(v / up)); if (x > a && x < b) met.push(f); }
+      if (Math.abs(S.tx - s.x) > 1) S.dir = dir; met.sort((p, q) => (p.x - q.x) * dir); for (const f of met) { s.seen.add(f); if (s.kept.some(x => Math.abs(x - f.x) < gapAt(f.x, s.all))) S.queue.push(f); else s.kept.push(f.x); }
+      s.x = S.tx; s.y = S.ty;
+    }
+    S.rest -= dt; S.heard -= dt; while (S.queue.length && S.rest <= 0) { const f = S.queue.shift(); if (!flowers.includes(f) || f.old) continue; snip(f); S.rest = S.queue.length > 14 ? .012 : S.queue.length > 5 ? .024 : .045; }
+    if (S.count && !S.queue.length && !S.stroke) { S.count = false; check(); }      // counted towards the achievement once the sweep is over
+    S.v += ((.55 + .45 * S.lit - S.open) * 260 - S.v * 21) * dt; S.open = clamp(S.open + S.v * dt, 0, 1.15);
+  }
+  function snip(f) {
+    top('trim', (feats.top.trim || 0) + 1); shears.count = true; f.old = true; f.cutT = .001; f.tug = 0; f.cutDir = shears.dir || (Math.random() < .5 ? -1 : 1); keepT = Math.min(keepT, .4); shears.open = .02; shears.v = 0; if (shears.heard > 0) return; shears.heard = .085; const pan = f.x / VW * 2 - 1;
+    sound('tap' + (Math.random() * 4 | 0), { vol: .3, rate: R(1.3, 1.45), pan }); sound('bloom', { vol: .32, pan, wait: .03 });
+  }
+  // Drawn like the cages: loose specks scattered along each line with a tiny wobble, dimmer on the inner lines, and the cages' small flower where the halves cross. Two slim blades, two loops turning purple.
+  // Each speck: x, y, which half, what it is (0 blade, 1 handle, 2 flower, 3 the dark filling behind a blade, 4 inner line, 5 purple) + a random number, or how wide for the filling
+  const trace = P => { const o = [], at = i => P[clamp(i, 0, P.length - 1)]; for (let i = 0; i < P.length - 1; i++) for (let k = 0; k < 24; k++) { const t = k / 24, [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)]; o.push([0, 1].map(j => .5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t ** 3))); } o.push(P[P.length - 1]); return o; };
+  const BLADE = trace([[0, -1], [.055, -.8], [.095, -.52], [.085, -.22], [0, 0]]), LOOP = trace([[0, 0], [.035, .14], [.09, .27], [.22, .31], [.36, .4], [.4, .56], [.33, .72], [.2, .74], [.11, .6], [.07, .42], [.04, .2]]), INNER = trace([[.12, .34], [.22, .365], [.32, .44], [.345, .56], [.295, .665], [.205, .68], [.145, .57], [.115, .44]]);
+  let vShears = null, shearB = null, shearN = [0, 0], shearAt = 0;
+  function forge(r) {
+    const o = [], fill = [], put = (x, y, s, t) => o.push(x + R(-.31, .31) / r, y + R(-.31, .31) / r, s, t + Math.random() * .99);
+    const line = (P, s, m, t, d) => { const c = [0]; for (let i = 1; i < P.length; i++) c.push(c[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); const all = c[c.length - 1]; for (let k = 0; k < all * r * d; k++) { const a = Math.random() * all; let i = 1; while (c[i] < a) i++; const u = (a - c[i - 1]) / (c[i] - c[i - 1] || 1), y = P[i - 1][1] + (P[i][1] - P[i - 1][1]) * u; put((P[i - 1][0] + (P[i][0] - P[i - 1][0]) * u) * m, y, s, t === 1 && y > .5 ? 5 : t); } };
+    for (const s of [-1, 1]) { BLADE.forEach(([x, y], i) => { if (i % 4 === 0) fill.push(s * x * .5, y, s, 3.05 + x * 1.15); }); LOOP.forEach(([x, y], i) => { if (i % 5 === 0) for (const k of [0, .3, .62]) { const cx = y < .27 ? x : .235, cy = y < .27 ? y : .53; fill.push(-s * (x + (cx - x) * k), y + (cy - y) * k, s, 3.15); } }); line(BLADE, s, s, 0, 1.15); line([[0, -1], [0, 0]], s, s, 4, .8); line(LOOP, s, -s, 1, 1.15); line(INNER, s, -s, 4, .7); }
+    for (let i = 0; i < 34; i++) { const a = R(0, 6.2832), q = .075 * Math.abs(Math.cos(a * 2.5)) ** .6 * (Math.random() < .7 ? 1 : Math.sqrt(Math.random())); put(Math.cos(a) * q, Math.sin(a) * q, 0, 2); }
+    if (shearB) { gl.deleteBuffer(shearB); gl.deleteVertexArray(vShears); } shearB = buf(new Float32Array([...fill, ...o])); vShears = vao([[shearB, [4]]]); shearN = [fill.length / 4, o.length / 4]; shearAt = r;
+  }
+  function drawShears() { const S = shears; if (S.a <= 0) return; const r = shearR(); if (Math.abs(r - shearAt) > 1) forge(r); const u = use('shears'); gl.uniform4f(u.uA, S.x, S.y, r, S.a); gl.uniform4f(u.uB, S.open * .27, -.62 + S.tilt, S.lit, 0); gl.bindVertexArray(vShears); OVER(); gl.drawArrays(gl.POINTS, 0, shearN[0]); ADD(); gl.drawArrays(gl.POINTS, shearN[0], shearN[1]); }
+
   // ---------- Loop ----------
   const use = k => { gl.useProgram(progs[k].p); const u = progs[k].u; gl.uniform2f(u.uView, VW, VH); if (u.uDpr) gl.uniform1f(u.uDpr, dpr); if (u.uTime) gl.uniform1f(u.uTime, now); return u; };
   const lightU = new Float32Array(32), iceU = new Float32Array(18); let last = performance.now(), sum = 0, n = 0, slow = 0;
@@ -1097,7 +1163,7 @@ async function start() {
     stepNet(dt); stepCages(dt); stepPull(dt);
     for (let i = chills.length; i--;) if ((chills[i].t += dt) > 11) chills.splice(i, 1);
     for (let i = fx.length; i--;) if (fx[i].act > FX[fx[i].kind][0]) fx.splice(i, 1);
-    for (let i = flowers.length; i--;) { const q = flowers[i]; q.g += q.old ? -dt * 1.3 : (q.g > .999 ? 0 : (1 - q.g) * Math.min(1, dt * q.pace)); if (q.g < 0) flowers.splice(i, 1); }
+    for (let i = flowers.length; i--;) { const q = flowers[i]; if (q.cutT) { q.cutT += dt; if (q.cutT > 2.9) flowers.splice(i, 1); continue; } q.g += q.old ? -dt * 1.3 : (q.g > .999 ? 0 : (1 - q.g) * Math.min(1, dt * q.pace)); if (q.g < 0) flowers.splice(i, 1); }
     const front = clamp(VW / 34, 14, 60); let later = 0; settling = false;
     for (let i = flowers.length; i--;) { const q = flowers[i]; if (q.old) continue; if (q.shape === 'star') q.goal = Math.max(q.goal, around(q.x) + GH * .04); const t = q.shape === 'star' ? 0 : clamp((later++ - front) / front), d = t - q.back, u = q.goal - q.h; if (Math.abs(d) > .004) { q.back += d * Math.min(1, dt * .8); settling = true; } if (Math.abs(u) > .2) { q.h += u * Math.min(1, dt * .9); settling = true; } }
     flock.forEach(b => {
@@ -1125,8 +1191,8 @@ async function start() {
     });
     for (let k = flock.length; k--;) if (flock[k].done) flock.splice(k, 1);
     if (freeing && !flock.some(b => b.guest)) { freeing = false; [...flock].sort(() => Math.random() - .5).forEach((b, i) => restock(b, .8 + i * (small ? .75 : .42) + R(0, .5))); }      // all gone: the garden fills up again as it did at the start
-    stepFacts(dt); if (tagged) { if ((tagT -= dt) <= 0 || tagged.fade < .5) { $('tag').classList.remove('on'); tagged = null; } else follow(); }
-    cvs.style.cursor = net.on ? 'none' : pull && pull.on ? 'grabbing' : under(mx, my) || cageAt(mx, my) ? 'pointer' : pull ? 'grabbing' : plantAt(mx, my) ? 'grab' : '';
+    stepFacts(dt); stepShears(dt); if (tagged) { if ((tagT -= dt) <= 0 || tagged.fade < .5) { $('tag').classList.remove('on'); tagged = null; } else follow(); }
+    cvs.style.cursor = net.on || shears.on ? 'none' : pull && pull.on ? 'grabbing' : under(mx, my) || cageAt(mx, my) ? 'pointer' : pull ? 'grabbing' : plantAt(mx, my) ? 'grab' : '';
   }
   const wetness = f => { const t = clamp((f.act - .9) / 1.2), o = clamp((6 - f.act) / 2.2); return t * t * (3 - 2 * t) * o * o * (3 - 2 * o) * (f.echo ? (f.n > 1 ? .7 : .06) : 1); };      // how much a shower is freshening the plants under it
   const pack = b => {
@@ -1151,12 +1217,12 @@ async function start() {
       const set = flowers.filter(f => f.shape === shape); if (!set.length) continue;
       // light adds up, so a crowded bed is drawn a little fainter and never burns out to white
       if (plotDirty) {
-        const d = new Float32Array(set.length * 12), group = LOW.includes(shape) ? LOW : BLOOMS.includes(shape) ? BLOOMS : [shape], crowd = flowers.reduce((t, f) => t + (group.includes(f.shape) ? clamp(f.g) * (1 - .25 * f.back) : 0), 0) * 45 / VW, dim = shape === 'star' ? 1 : Math.pow(Math.max(1, crowd), shape === 'plume' ? -.3 : -.45);
+        const d = new Float32Array(set.length * 16), group = LOW.includes(shape) ? LOW : BLOOMS.includes(shape) ? BLOOMS : [shape], crowd = flowers.reduce((t, f) => t + (group.includes(f.shape) ? clamp(f.g) * (1 - .25 * f.back) * (1 - clamp((f.cutT || 0) / 2.4)) : 0), 0) * 45 / VW, dim = shape === 'star' ? 1 : Math.pow(Math.max(1, crowd), shape === 'plume' ? -.3 : -.45);
         set.forEach((f, k) => {
           let wet = 0, lit = 0; for (const [x, w] of showers) { const q = (f.x - x) / (vm * .2); wet += w * Math.exp(-q * q); } wet = Math.min(1, wet);
           if (shape !== 'star') for (const o of stars) { const q = (f.x - o.x) / (vm * .17); lit += o.g * Math.exp(-q * q); }
           const k2 = f.back, p = f.petal, m = .12 * k2, fade = dim * (1 - .24 * k2);
-          d.set([f.x, f.h * (1 + .1 * wet) * (1 - .05 * k2) * (1 + .07 * (f.tug || 0)), Math.max(0, f.g), f.lean * (1 - .4 * wet) + (f.tug ? f.tug * (reduced ? .05 : .05 * Math.sin(now * 34 + f.x)) : 0), p[0] + (.45 - p[0]) * m, p[1] + (.6 - p[1]) * m, p[2] + (.78 - p[2]) * m, p[3] * fade * (1 + .8 * wet + .7 * Math.min(1, lit) + .8 * (f.tug || 0)), icing(f.x), shape === 'star' ? 1 : 0, f.scale * (1 - .05 * k2), fade], k * 12);
+          d.set([f.x, f.h * (1 + .1 * wet) * (1 - .05 * k2) * (1 + .07 * (f.tug || 0)), Math.max(0, f.g), f.lean * (1 - .4 * wet) + (f.tug ? f.tug * (reduced ? .05 : .05 * Math.sin(now * 34 + f.x)) : 0), p[0] + (.45 - p[0]) * m, p[1] + (.6 - p[1]) * m, p[2] + (.78 - p[2]) * m, p[3] * fade * (1 + .8 * wet + .7 * Math.min(1, lit) + .8 * (f.tug || 0)), icing(f.x), shape === 'star' ? 1 : 0, f.scale * (1 - .05 * k2), fade, f.cutT || 0, f.cutDir || 1, f.h * f.g, 0], k * 16);
         });
         gl.bindBuffer(gl.ARRAY_BUFFER, plot[shape]); gl.bufferData(gl.ARRAY_BUFFER, d, gl.DYNAMIC_DRAW);
       }
@@ -1190,7 +1256,7 @@ async function start() {
     u = use('dust');
     for (const f of fx) if (f.kind === 'dust') { const p = pack(f); gl.uniform4fv(u.uA, p[0]); gl.uniform4fv(u.uB, p[1]); gl.uniform1f(u.uLayer, f.sp.i); gl.uniform3f(u.uHit, f.hit[0], f.hit[1], 0); gl.uniform1f(u.uT, f.act); gl.drawArrays(gl.POINTS, 0, f.echo ? Math.min(DN, f.n) : level > 1 ? DN >> 1 : DN); }
     ADD(); if (!stage) drawCages(1);
-    if (net.a > 0) { ADD(); u = use('net'); gl.uniform4f(u.uA, net.x, net.y, netR(), net.a); gl.uniform4f(u.uB, net.sx, net.sy, net.lit, clamp((net.scale - .48) / .52)); gl.bindVertexArray(vNet); gl.drawArrays(gl.POINTS, 0, nt.length / 4); }
+    drawShears(); if (net.a > 0) { ADD(); u = use('net'); gl.uniform4f(u.uA, net.x, net.y, netR(), net.a); gl.uniform4f(u.uB, net.sx, net.sy, net.lit, clamp((net.scale - .48) / .52)); gl.bindVertexArray(vNet); gl.drawArrays(gl.POINTS, 0, nt.length / 4); }
   }
   /*TEST*/
   document.body.classList.add('ready'); requestAnimationFrame(t => { last = t; frame(t); });
