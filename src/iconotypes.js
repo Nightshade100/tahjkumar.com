@@ -401,7 +401,7 @@ async function start() {
   }
   let grownFor = 0;
   function resize() {
-    VW = innerWidth; VH = innerHeight; airy = small ? 1 : clamp((VH - 600) / 350); GH = VH * (.85 + .15 * airy); dpr = Math.min(devicePixelRatio || 1, 2) * (level > 0 ? .75 : 1);
+    VW = innerWidth; VH = innerHeight; airy = small ? 1 : clamp((VH - 600) / 350); GH = VH * (small ? 1 : .765 + .135 * airy); dpr = Math.min(devicePixelRatio || 1, 2) * (level > 0 ? .75 : 1);
     cvs.width = Math.round(VW * dpr); cvs.height = Math.round(VH * dpr);
     const key = VW + 'x' + (small ? Math.round(VH / 160) : VH); if (key !== grownFor) { grownFor = key; grow(); }      // phones resize as the address bar hides: keep the same plants
   }
@@ -842,7 +842,7 @@ async function start() {
   function hang() {
     const slim = VW < 900, m = slim ? Math.max(31, VW * .08) : Math.max(190, VW * .146), gap = (VW - 2 * m) / 6, k = Math.min(gap / 97, VH / 620, slim ? 1 : Math.max(1, Math.min(1.25, VH / 800))) * (slim ? 1 : .75 + .25 * airy), H = Math.max(VH, 360); hung.k = k; hung.small = k < .75; const o = [], push = (x, y, a) => o.push(x, y, 1, Math.random(), a, .1);
     cages.forEach((c, i) => {
-      c.x = m + gap * i; c.top = slim ? 50 : 0; c.L = (slim ? [.1, .028, .187, .069, .233, .044, .141] : [.217, .076, .375, .147, .454, .055, .292])[i] * H * (slim ? 1 : .8 + .2 * airy); c.from = o.length / 6; const leaf = slim ? (k < .75 ? 8.5 : 15) : 15 * Math.min(1, k + .1), f = v => slim ? Math.min(1, v / 22) : 1;
+      c.x = m + gap * i; c.top = slim ? 50 : 0; c.L = (slim ? [.1, .028, .187, .069, .233, .044, .141] : [.217, .076, .375, .147, .335, .055, .292])[i] * H * (slim ? 1 : .8 + .2 * airy); c.from = o.length / 6; const leaf = slim ? (k < .75 ? 8.5 : 15) : 15 * Math.min(1, k + .1), f = v => slim ? Math.min(1, v / 22) : 1;
       for (let v = 0; v < c.L; v += 1.5) push(R(-.4, .4) + Math.sin((c.L - v) * .021) * 3.2 * Math.min(1, (c.L - v) / 60) * Math.cos(i * 1.7), v, .55 * f(v));
       let n = i; for (let v = c.L - leaf; v > leaf * .6; v -= leaf * 1.53 * R(.88, 1.12)) { const s = n++ % 2 ? 1 : -1, l = leaf * R(.88, 1.08), x = Math.sin((c.L - v) * .021) * 3.2 * Math.min(1, (c.L - v) / 60) * Math.cos(i * 1.7); for (let j = 0; j < l * 2.8; j++) { const u = Math.random(), w = Math.sin(u * Math.PI) * l * .2 * (Math.random() < .5 ? 1 : -1); push(x + .88 * s * l * u - .45 * w, v + .45 * l * u + .88 * s * w, .52 * f(v)); } }
       c.to = o.length / 6;
