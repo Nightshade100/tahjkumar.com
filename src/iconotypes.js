@@ -245,12 +245,12 @@ async function start() {
       layout(location=0) in vec4 aP; uniform vec4 uA, uB; uniform float uTime; out vec4 vC;                                           // aP: x, y, which half (0 the pin), what it is + seed · uA: x y size strength · uB: how open, tilt, how lit
       void main() {
         float part = floor(aP.w), seed = fract(aP.w), f = aP.z * uB.x; vec2 p = mat2(cos(f), sin(f), -sin(f), cos(f)) * aP.xy + vec2(0., .62); p = mat2(cos(uB.y), sin(uB.y), -sin(uB.y), cos(uB.y)) * p;
-        float glint = pow(.5 + .5 * sin(uTime * (.9 + seed) + seed * 90.), 30.) * step(.86, fract(seed * 7.7)), a = .8 + .5 * fract(seed * 31.);
+        float glint = pow(.5 + .5 * sin(uTime * (.9 + seed) + seed * 90.), 30.) * step(.86, fract(seed * 7.7)), a = .85 + .5 * fract(seed * 31.);
         vec3 c = part < .5 ? vec3(.74, .97, .95) : part < 1.5 ? vec3(.36, .84, .79) : part < 2.5 ? vec3(.8, 1., .97) : part < 4.5 ? vec3(.18, .42, .4) : vec3(.72, .46, 1.);
         a *= .84 + .16 * sin(uTime * (1. + seed) + seed * 40.); vec2 q = uA.xy + p * uA.z; vC = vec4((c * a * (1. + .4 * uB.z) + vec3(.8, .95, 1.) * glint * .7) * uA.w, 1.);
-        gl_PointSize = (1.55 + glint) * uDpr; if (part > 2.5 && part < 3.5) { vC = vec4(vec3(.014, .018, .026) * .5 * uA.w, uA.w); gl_PointSize = seed * uA.z * uDpr; } else vC.a = 0.;
+        gl_PointSize = (1.8 + glint) * uDpr;
         gl_Position = vec4(q.x / uView.x * 2. - 1., 1. - q.y / uView.y * 2., 0., 1.);
-      }`, `${FHEAD} in vec4 vC; void main() { ${DOT} if (vC.a > 0.) g = 1.; o = vec4(vC.rgb * g, vC.a * .5); }`],
+      }`, `${FHEAD} in vec4 vC; void main() { ${DOT} o = vec4(vC.rgb * g, 0.); }`],
     net: [`${COMMON}
       layout(location=0) in vec4 aP; uniform vec4 uA, uB; uniform float uTime; out vec4 vC;                                           // aP: part (0 hoop, 1 and -1 mesh, 2 handle, 3 grip), angle or along, down the bag or across, seed · uA: x y size strength · uB: how the bag trails, how lit
       void main() {
@@ -1069,47 +1069,50 @@ async function start() {
   // A tap on the wooden net, on a phone: the note first; a second tap while it shows does what a tap has always done
   function tapNote(d) { const b = inNet(); if (!d.touch || net.full || !b || card.b === b) return false; facts(b); return true; }
 
-  // ---------- The shears: drag through the plants to thin them out, click one to cut just that one. Butterflies and cages are left alone ----------
+  // ---------- The shears: hold and drag to cut three in five of the plants the blades touch, click a plant to cut just that one. Butterflies and cages are left alone ----------
   const shears = { on: false, a: 0, x: 0, y: 0, tx: 0, ty: 0, open: 1, v: 0, tilt: 0, lit: 0, stroke: null, queue: [], rest: 0, heard: 0, dir: 0 };
   const shearR = () => clamp(Math.min(VW, VH) * .0434, 42, 60), bladeX = () => Math.max(20, shearR() * .5), raise = e => e.pointerType === 'mouse' ? 0 : 52;
   function toggleShears(on) { shears.on = on; shears.stroke = null; $('shears').setAttribute('aria-pressed', on); }
-  // How a stroke thins: it walks along the plants as the blades meet them and keeps one, then cuts whatever stands closer to it than three quarters of the usual gap there. That takes about a third or a little more, evenly, and never leaves a bare patch
-  function gapAt(x, all) { const w = 170, near = all.filter(q => Math.abs(q - x) < w).length, room = Math.min(VW, x + w) - Math.max(0, x - w); return Math.min(90, .75 * room / Math.max(1, near)); }
   function snipDown(e) {
     if (shears.stroke) return; try { cvs.setPointerCapture(e.pointerId); } catch {}
     const x = shears.tx = e.clientX, y = shears.ty = e.clientY - raise(e); if (e.pointerType !== 'mouse') { shears.x = x; shears.y = y; }
-    shears.stroke = { id: e.pointerId, x0: x, y0: y, x, y, touch: e.pointerType !== 'mouse', moved: false, far: 0, cuts: 0, seen: new Set(), kept: [], all: flowers.filter(f => !f.old && f.shape !== 'star').map(f => f.x) };
+    shears.stroke = { id: e.pointerId, x0: x, y0: y, x, y, touch: e.pointerType !== 'mouse', moved: false, far: 0, cuts: 0, t: 0, path: [], seen: new Set(), due: .5 };
   }
   // Which plant a click is on: the one with a speck nearest to it, wherever that is on the plant. The specks are worked out just as they are drawn, growth and swaying included
-  function touched(x, y, reach) {
+  // With a list, it gathers every plant met on the way from x0, y0 instead, all but Nova's stars
+  function touched(x, y, reach, all, x0 = x, y0 = y) {
+    const lx = x - x0, ly = y - y0, ll = lx * lx + ly * ly || 1, left = Math.min(x, x0) - reach, right = Math.max(x, x0) + reach, foot = Math.max(y, y0) + reach;
     let best = null, bd = reach * reach; const unit = clamp(Math.min(VW, VH) / 800, .72, 1.5), T = now, soft = (a, b, v) => { v = clamp((v - a) / (b - a)); return v * v * (3 - 2 * v); };
     for (const f of flowers) {
-      if (f.old || f.g < .15 || !beds[f.shape]) continue; const H = f.h * (1 - .05 * f.back), up = H * f.g, scale = f.scale * (1 - .05 * f.back), star = f.shape === 'star', head = star ? 110 * scale * unit : 45 * scale * unit; if (y < VH - up - head || Math.abs(x - f.x) > H * 1.25 + head) continue;
+      if (f.old || f.g < .15 || !beds[f.shape]) continue; const H = f.h * (1 - .05 * f.back), up = H * f.g, scale = f.scale * (1 - .05 * f.back), star = f.shape === 'star', head = star ? 110 * scale * unit : 45 * scale * unit; if (foot < VH - up - head || Math.abs(x - f.x) > H * 1.25 + head + Math.abs(lx)) continue; if (all && star) continue;
       const [prog, , n, P] = beds[f.shape], still = 1 - icing(f.x), g = f.g;
       for (let i = 0; i < n; i++) {
         let qx, qy, a; if (prog === 'flower') { const k = i * 4, part = P[k], px = P[k + 1], py = P[k + 2], t = part < .5 ? Math.min(px, g) : g; qx = f.x + f.lean * H * t * t; qy = VH + 4 - H * t; if (part > .5) { const o = 21 * scale * unit * soft(.62, 1, g); qx += px * o; qy += py * o; } else if (py) { const o = 26 * Math.min(1, scale) * unit * soft(px, px + .3, g); qx += py * o; qy -= Math.abs(py) * .55 * o; } a = VH - qy; qx += (Math.sin(T * .7 + qx * .006 + 2) * .06 + Math.sin(T * 1.7 + qx * .013) * .02) * still * a * a / (VH * .5) / (star ? 1 + 2.2 * a * a / (VH * VH) : 1); }
         else { const k = i * 8, grown = clamp((g - P[k + 5]) / (1 - P[k + 5])) * 1.02, o = soft(P[k + 4], P[k + 4] + .28, grown * 1.28); if (P[k + 4] > grown * 1.1) continue; const px = P[k] + P[k + 2] * o, py = P[k + 1] + P[k + 3] * o; qx = f.x + (px + f.lean * py * py) * H; qy = VH + 4 - py * H; a = VH - qy; qx += (Math.sin(T * .7 + f.x * .006) * .07 + Math.sin(T * 1.5 + f.x * .013 + py * 2) * .025) * still * a * a / (VH * .5); }
+        if (all) { if (qx < left || qx > right || qy > foot) continue; const u = clamp(((qx - x0) * lx + (qy - y0) * ly) / ll); if ((qx - x0 - lx * u) ** 2 + (qy - y0 - ly * u) ** 2 < bd) { all.push(f); break; } continue; }
         const d = ((qx - x) ** 2 + (qy - y) ** 2) * (star ? .3 : 1); if (d < bd) { bd = d; best = f; }
       }
     }
-    return best;
+    return all || best;
   }
-  function snipUp(e, cancel) { const s = shears.stroke; if (!s || e.pointerId !== s.id) return; shears.stroke = null; if (cancel || s.cuts || (s.moved && s.far > 40)) return; const f = touched(s.x0, s.y0, s.touch ? 26 : 16) || plantAt(s.x0, s.y0, s.touch ? 12 : 5);      // a click may slip a little: it only counts as a drag once it has gone somewhere or cut something
+  // What the blades pass over or rest on, along the whole way they went since last time, so that a quick swipe misses nothing. Three in five are cut, evenly spread and always the first one; the rest are spared until the next sweep
+  const SHARE = .6;
+  function sweep(s) {
+    const S = shears, met = []; for (const [x, y] of [...s.path, [S.tx, S.ty]]) { if (Math.abs(x - s.x) > 1) S.dir = x < s.x ? -1 : 1; for (const f of touched(x, y, bladeX(), [], s.x, s.y).sort((p, q) => (p.x - q.x) * S.dir)) if (!s.seen.has(f)) { s.seen.add(f); if ((s.due += SHARE) >= 1) { s.due -= 1; met.push(f); } } s.x = x; s.y = y; }
+    s.path.length = 0; s.cuts += met.length; S.queue.push(...met);
+  }
+  function snipUp(e, cancel) { const s = shears.stroke; if (!s || e.pointerId !== s.id) return; if (s.moved && !cancel) { shears.tx = e.clientX; shears.ty = e.clientY - raise(e); if (s.far > 40 || s.t > .24) sweep(s); } shears.stroke = null; if (cancel || s.cuts || (s.moved && s.far > 40)) return; const f = touched(s.x0, s.y0, s.touch ? 26 : 16) || plantAt(s.x0, s.y0, s.touch ? 12 : 5);      // a click may slip a little: it only counts as a drag once it has gone somewhere or cut something
     if (f) shears.queue.push(f); else shears.open = Math.min(shears.open, .25); }
-  addEventListener('pointermove', e => { if (!shears.on || (shears.stroke && e.pointerId !== shears.stroke.id)) return; shears.tx = e.clientX; shears.ty = e.clientY - raise(e); const s = shears.stroke; if (s) { const d = Math.hypot(shears.tx - s.x0, shears.ty - s.y0); s.far = Math.max(s.far, d); if (d > 12) s.moved = true; } });
+  addEventListener('pointermove', e => { if (!shears.on || (shears.stroke && e.pointerId !== shears.stroke.id)) return; shears.tx = e.clientX; shears.ty = e.clientY - raise(e); const s = shears.stroke; if (s) { const d = Math.hypot(shears.tx - s.x0, shears.ty - s.y0); s.far = Math.max(s.far, d); if (d > 12) s.moved = true; const [px, py] = s.path[s.path.length - 1] || [s.x, s.y]; if (s.moved && Math.hypot(shears.tx - px, shears.ty - py) > 24) s.path.push([shears.tx, shears.ty]); } });
   addEventListener('pointerup', e => snipUp(e)); addEventListener('pointercancel', e => snipUp(e, true));
   let aim = null, aimT = 0; const aimed = () => { if (now - aimT > .09 || now < aimT) { aimT = now; aim = touched(shears.x, shears.y, 16) || plantAt(shears.x, shears.y, 5); } return aim && !aim.old; };      // they light up and open wider over a plant
   function stepShears(dt) {
     const S = shears; S.a += ((S.on ? 1 : 0) - S.a) * Math.min(1, dt * 9); if (S.a < .004 && !S.on) { S.a = 0; S.queue.length = 0; return; }
     const k = Math.min(1, dt * 24), ox = S.x; S.x += (S.tx - S.x) * k; S.y += (S.ty - S.y) * k; if (dt > 0) S.tilt += (clamp((S.x - ox) / dt / 1400, -.3, .3) - S.tilt) * Math.min(1, dt * 8);
     const s = S.stroke; S.lit += ((s || (S.on && aimed()) ? 1 : 0) - S.lit) * Math.min(1, dt * 10);
-    if (s && s.moved) {
-      const a = Math.min(s.x, S.tx) - bladeX(), b = Math.max(s.x, S.tx) + bladeX(), dir = S.tx < s.x ? -1 : 1, low = Math.max(s.y, S.ty);      // everything passed since the last frame, so a quick swipe misses nothing
-      const met = []; for (const f of flowers) { if (f.old || f.g < .3 || f.shape === 'star' || s.seen.has(f)) continue; const up = f.h * f.g, v = VH + 4 - low; if (v > up + 14) continue; const x = bendX(f, clamp(v / up)); if (x > a && x < b) met.push(f); }
-      if (Math.abs(S.tx - s.x) > 1) S.dir = dir; met.sort((p, q) => (p.x - q.x) * dir); for (const f of met) { s.seen.add(f); if (s.kept.some(x => Math.abs(x - f.x) < gapAt(f.x, s.all))) { S.queue.push(f); s.cuts++; } else s.kept.push(f.x); }
-      s.x = S.tx; s.y = S.ty;
-    }
-    S.rest -= dt; S.heard -= dt; while (S.queue.length && S.rest <= 0) { const f = S.queue.shift(); if (!flowers.includes(f) || f.old) continue; snip(f); S.rest = S.queue.length > 14 ? .012 : S.queue.length > 5 ? .024 : .045; }
+    if (s && !s.moved && (s.t += dt) > .24) s.moved = true;      // held still for a moment: start cutting right there
+    if (s && s.moved) sweep(s);
+    S.rest = Math.max(S.rest, 0) - dt; S.heard -= dt; while (S.queue.length && S.rest <= 0) { const f = S.queue.shift(); if (!flowers.includes(f) || f.old) continue; snip(f); S.rest += S.queue.length > 30 ? .004 : S.queue.length > 14 ? .011 : S.queue.length > 5 ? .024 : .045; }
     if (S.count && !S.queue.length && !S.stroke) { S.count = false; check(); }      // counted towards the achievement once the sweep is over
     S.v += ((.55 + .45 * S.lit - S.open) * 260 - S.v * 21) * dt; S.open = clamp(S.open + S.v * dt, 0, 1.15);
   }
@@ -1118,18 +1121,18 @@ async function start() {
     sound('tap' + (Math.random() * 4 | 0), { vol: .3, rate: R(1.3, 1.45), pan }); sound('bloom', { vol: .32, pan, wait: .03 });
   }
   // Drawn like the cages: loose specks scattered along each line with a tiny wobble, dimmer on the inner lines, and the cages' small flower where the halves cross. Two slim blades, two loops turning purple.
-  // Each speck: x, y, which half, what it is (0 blade, 1 handle, 2 flower, 3 the dark filling behind a blade, 4 inner line, 5 purple) + a random number, or how wide for the filling
+  // Each speck: x, y, which half, what it is (0 blade, 1 handle, 2 flower, 4 inner line, 5 purple) + a random number
   const trace = P => { const o = [], at = i => P[clamp(i, 0, P.length - 1)]; for (let i = 0; i < P.length - 1; i++) for (let k = 0; k < 24; k++) { const t = k / 24, [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)]; o.push([0, 1].map(j => .5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t ** 3))); } o.push(P[P.length - 1]); return o; };
   const BLADE = trace([[0, -1], [.055, -.8], [.095, -.52], [.085, -.22], [0, 0]]), LOOP = trace([[0, 0], [.035, .14], [.09, .27], [.22, .31], [.36, .4], [.4, .56], [.33, .72], [.2, .74], [.11, .6], [.07, .42], [.04, .2]]), INNER = trace([[.12, .34], [.22, .365], [.32, .44], [.345, .56], [.295, .665], [.205, .68], [.145, .57], [.115, .44]]);
-  let vShears = null, shearB = null, shearN = [0, 0], shearAt = 0;
+  let vShears = null, shearB = null, shearN = 0, shearAt = 0;
   function forge(r) {
-    const o = [], fill = [], put = (x, y, s, t) => o.push(x + R(-.31, .31) / r, y + R(-.31, .31) / r, s, t + Math.random() * .99);
+    const o = [], put = (x, y, s, t) => o.push(x + R(-.31, .31) / r, y + R(-.31, .31) / r, s, t + Math.random() * .99);
     const line = (P, s, m, t, d) => { const c = [0]; for (let i = 1; i < P.length; i++) c.push(c[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); const all = c[c.length - 1]; for (let k = 0; k < all * r * d; k++) { const a = Math.random() * all; let i = 1; while (c[i] < a) i++; const u = (a - c[i - 1]) / (c[i] - c[i - 1] || 1), y = P[i - 1][1] + (P[i][1] - P[i - 1][1]) * u; put((P[i - 1][0] + (P[i][0] - P[i - 1][0]) * u) * m, y, s, t === 1 && y > .5 ? 5 : t); } };
-    for (const s of [-1, 1]) { BLADE.forEach(([x, y], i) => { if (i % 4 === 0) fill.push(s * x * .5, y, s, 3.05 + x * 1.15); }); LOOP.forEach(([x, y], i) => { if (i % 5 === 0) for (const k of [0, .3, .62]) { const cx = y < .27 ? x : .235, cy = y < .27 ? y : .53; fill.push(-s * (x + (cx - x) * k), y + (cy - y) * k, s, 3.15); } }); line(BLADE, s, s, 0, 1.15); line([[0, -1], [0, 0]], s, s, 4, .8); line(LOOP, s, -s, 1, 1.15); line(INNER, s, -s, 4, .7); }
+    for (const s of [-1, 1]) { line(BLADE, s, s, 0, 1.2); line([[0, -1], [0, 0]], s, s, 4, .8); line(LOOP, s, -s, 1, 1.2); line(INNER, s, -s, 4, .7); }
     for (let i = 0; i < 34; i++) { const a = R(0, 6.2832), q = .075 * Math.abs(Math.cos(a * 2.5)) ** .6 * (Math.random() < .7 ? 1 : Math.sqrt(Math.random())); put(Math.cos(a) * q, Math.sin(a) * q, 0, 2); }
-    if (shearB) { gl.deleteBuffer(shearB); gl.deleteVertexArray(vShears); } shearB = buf(new Float32Array([...fill, ...o])); vShears = vao([[shearB, [4]]]); shearN = [fill.length / 4, o.length / 4]; shearAt = r;
+    if (shearB) { gl.deleteBuffer(shearB); gl.deleteVertexArray(vShears); } shearB = buf(new Float32Array(o)); vShears = vao([[shearB, [4]]]); shearN = o.length / 4; shearAt = r;
   }
-  function drawShears() { const S = shears; if (S.a <= 0) return; const r = shearR(); if (Math.abs(r - shearAt) > 1) forge(r); const u = use('shears'); gl.uniform4f(u.uA, S.x, S.y, r, S.a); gl.uniform4f(u.uB, S.open * .27, -.62 + S.tilt, S.lit, 0); gl.bindVertexArray(vShears); OVER(); gl.drawArrays(gl.POINTS, 0, shearN[0]); ADD(); gl.drawArrays(gl.POINTS, shearN[0], shearN[1]); }
+  function drawShears() { const S = shears; if (S.a <= 0) return; const r = shearR(); if (Math.abs(r - shearAt) > 1) forge(r); const u = use('shears'); gl.uniform4f(u.uA, S.x, S.y, r, S.a); gl.uniform4f(u.uB, S.open * .27, -.62 + S.tilt, S.lit, 0); gl.bindVertexArray(vShears); ADD(); gl.drawArrays(gl.POINTS, 0, shearN); }
 
   // ---------- Loop ----------
   const use = k => { gl.useProgram(progs[k].p); const u = progs[k].u; gl.uniform2f(u.uView, VW, VH); if (u.uDpr) gl.uniform1f(u.uDpr, dpr); if (u.uTime) gl.uniform1f(u.uTime, now); return u; };
