@@ -1,7 +1,8 @@
 // Sound for the whole site. Every sound was made for this site: soft piano (Versilian's CC0 Steinway recordings) and glassy keys, all in one scale so that overlaps make harmony.
 // Two files, fetched only once someone starts using the page: a small one for buttons and the homepage, and the garden's own.
-const FILES = { core: '/projects/sounds.mp3?v=bf9d88f7', garden: '/projects/garden/sounds.mp3?v=dba10569', ui: '/projects/iconotypes/sounds.mp3?v=6ca12193', nova: '/projects/iconotypes/nova.mp3?v=f00435f2', level: '/projects/iconotypes/level.mp3?v=2c0354a9' };
+const FILES = { core: '/projects/sounds.mp3?v=bf9d88f7', garden: '/projects/garden/sounds.mp3?v=dba10569', ui: '/projects/iconotypes/sounds.mp3?v=6ca12193', nova: '/projects/iconotypes/nova.mp3?v=f00435f2', fall: '/projects/iconotypes/fall.mp3?v=a0597fe4', level: '/projects/iconotypes/level.mp3?v=2c0354a9' };
 const CUTS = { core: {dust:[0.12,3.164],tap:[3.4037,1.549],open:[5.0729,1.661],close:[6.8536,1.668],link:[8.642,1.636],back:[10.3976,1.708],soundOn:[12.2251,2.24],absorb:[14.5847,3.42],charge:[18.1243,4.758],away:[23.0025,3.924]}, garden: {crystal:[0.12,4.988],sol:[5.2282,5.268],bloom:[10.6162,3.537],frost:[14.2733,4.384],ember:[18.7778,5.256],leaf:[24.1539,4.178],rain:[28.4523,4.698],snow:[33.2702,5.134],mist:[38.5243,5.69],twin:[44.3343,4.815],nova:[49.2695,9.844],a_crystal:[59.2338,2.516],a_sol:[61.87,2.6],a_frost:[64.59,2.383],a_ember:[67.0926,2.576],a_snow:[69.7887,2.598],a_twin:[72.5063,2.305],twin1:[74.9311,3.169],twin2:[78.2205,3.148],clear:[81.4888,3.841],label:[85.4501,1.3],cancel:[86.8701,1.3],unlock:[88.2901,3.525],netOn:[91.9352,2.479],netOff:[94.5346,2.406],drop:[97.0603,2.685],scoopB:[99.8649,2.191],scoopL:[102.1763,2.099],scoop0:[104.3955,2.169],scoop1:[106.6843,2.2],scoop2:[109.0043,2.0],scoopT:[111.1243,1.951],scoopU:[113.1948,1.646]}, nova: { nova: [0, 5.95] }, level: { level: [0, 3.78] }, ui: {tap0:[0.12,0.508],tap1:[0.7484,0.5],tap2:[1.3684,0.513],tap3:[2.0014,0.503],open0:[2.6246,0.796],open1:[3.5403,0.772],open2:[4.4322,0.714],open3:[5.2664,0.836],close0:[6.2229,0.502],close1:[6.8451,0.511],close2:[7.4761,0.511],close3:[8.107,0.521],clear0:[8.7483,0.996],clear1:[9.864,1.034],clear2:[11.0176,1.017],clear3:[12.1544,1.049],unlock:[13.3236,1.362],crystal:[14.8057,0.45],sol:[15.376,0.685],bloom:[16.1815,0.218],frost:[16.5191,0.455],ember:[17.094,0.585],leaf:[17.7991,0.436],snow:[18.3555,0.449],mist:[18.9241,0.928],puff:[19.972,0.45],rain:[20.542,1.45],dust:[22.112,0.444],twin:[22.6762,0.396],wood50:[23.1927,0.7],wood57:[24.0127,0.7],wood64:[24.8327,0.7],wood71:[25.6526,0.7],wood78:[26.4726,0.7],wood86:[27.2926,0.7],wood95:[28.1126,0.7],last50:[28.9325,1.5],last57:[30.5525,1.5],last62:[32.1725,1.5]} };      // name: [starts at, lasts]
+CUTS.fall = { fall50:[0.1200,1.900], fall57:[2.1200,1.900], fall64:[4.1200,1.900], fall71:[6.1200,1.900], fall78:[8.1200,1.900], fall86:[10.1200,1.900], fall95:[12.1200,1.900] };
 // All seven of a type in the cages: a longer sound for each type (Nova keeps its own). One small file each, fetched when the cages start to fill up with that type
 const SETS = { sol: '43193cf2',ember: '138b6e77',bloom: '9f6b2a67',dust: 'f75f0373',leaf: 'd8473f78',rain: '0c6839e8',frost: '2e17d07d',crystal: '0b2f45b7',snow: '1fcc23cc',mist: 'eb8ff679',twin: '9452e586' }; for (const k in SETS) { FILES['set-' + k] = `/projects/iconotypes/sets/${k}.mp3?v=${SETS[k]}`; CUTS['set-' + k] = { ['set-' + k]: [0, 9] }; }
 export const setSoon = k => { if (k in SETS) load('set-' + k); };
@@ -16,7 +17,7 @@ let ctx = null, out = null, master = null, off = false, level = .5, wanted = ['c
 try { off = localStorage.getItem('sound') === 'off'; const v = parseFloat(localStorage.getItem('volume')); if (v >= 0 && v <= 1) level = v; } catch {}
 const loud = (v = level) => v ** 1.32;                                 // slider to loudness: halfway is the normal, soft level
 const load = n => banks[n] || (banks[n] = AC && OAC ? fetch(FILES[n]).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => new Promise((yes, no) => new OAC(1, 1, 32000).decodeAudioData(b, yes, no))).then(b => ready[n] = b).catch(() => null) : Promise.resolve(null));
-export const gardenSounds = () => { wanted = ['core', 'garden', 'ui', 'nova', 'level']; };
+export const gardenSounds = () => { wanted = ['core', 'garden', 'ui', 'nova', 'level', 'fall']; };
 const active = () => !navigator.userActivation || navigator.userActivation.hasBeenActive;      // browsers only allow sound after a click or key press
 function wake() {
   if (silent() || !AC || !active()) return;
@@ -48,13 +49,13 @@ function start(bank, name, { pan = 0, vol = 1, rate = 1, wait = 0, for: owner } 
   if (owner && !owner.on) return;
   const [from, len] = CUTS[bank][name], s = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime + .003 + wait; s.buffer = ready[bank]; s.playbackRate.value = rate;
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .003); let end = g; if (ctx.createStereoPanner) { end = ctx.createStereoPanner(); end.pan.value = Math.max(-.4, Math.min(.4, pan * .4)); g.connect(end); }
-  s.connect(g); end.connect(out); s.start(t, from, len); const was = last[name]; if (was && !/^(scoop|wood|last)/.test(name)) was.gain.setTargetAtTime(was.gain.value * .35, t, .25); last[name] = g; if (owner) owner.gains.push(g); s.onended = () => { if (last[name] === g) delete last[name]; end.disconnect(); };      // the same sound again: the earlier one steps back
+  s.connect(g); end.connect(out); s.start(t, from, len); const was = last[name]; if (was && !/^(scoop|fall)/.test(name)) was.gain.setTargetAtTime(was.gain.value * .35, t, .25); last[name] = g; if (owner) owner.gains.push(g); s.onended = () => { if (last[name] === g) delete last[name]; end.disconnect(); };      // the same sound again: the earlier one steps back
 }
-// A whole bunch popping: one wooden run downwards, a note for each butterfly, that always ends on a longer one. Big bunches start higher and end lower
-const RUN = [50, 52, 54, 57, 59, 62, 64, 66, 69, 71, 74, 76, 78, 81, 83, 86, 88, 90, 93, 95, 98, 100, 102], WOOD = [50, 57, 64, 71, 78, 86, 95], LAST = [50, 57, 62];
+// A whole bunch let go: the net's own strings, brushed softly, running down with a note for each butterfly. Big bunches start higher, and the high notes are only a whisper
+const RUN = [50, 52, 54, 57, 59, 62, 64, 66, 69, 71, 74, 76, 78, 81, 83, 86, 88, 90, 93, 95, 98, 100], FALL = [50, 57, 64, 71, 78, 86, 95];
 export function falling(n, gap, pan = 0) {
-  const span = Math.min(n, RUN.length), low = Math.max(0, 5 - Math.ceil(Math.max(0, span - 10) / 2)), from = Math.min(low, RUN.length - span);
-  for (let i = 0; i < n; i++) { const m = RUN[from + Math.round((n - 1 - i) * (span - 1) / Math.max(1, n - 1))], end = i === n - 1, near = (end ? LAST : WOOD).reduce((a, b) => Math.abs(b - m) < Math.abs(a - m) ? b : a); sound((end ? 'last' : 'wood') + near, { rate: 2 ** ((m - near) / 12), vol: 1 - .35 * i / n, pan: pan + Math.sin(i * 2.4) * .8, wait: i * gap }); }
+  const top = Math.min(RUN.length - 1, 9 + (n >> 1) + (n < 4 ? 1 : 0)), many = Math.min(1, (7 / n) ** .35) * 0.1583;
+  for (let i = 0; i < n; i++) { const m = RUN[Math.max(0, top - i)], near = FALL.reduce((a, b) => Math.abs(b - m) < Math.abs(a - m) ? b : a); sound('fall' + near, { rate: 2 ** ((m - near) / 12), vol: (1 - .35 * i / n) * (m < 76 ? 1 : 2 ** ((76 - m) / 20)) * many, pan: pan + Math.sin(i * 2.4) * .55, wait: i * gap }); }
 }
 const SCOOP = { scoopB: 0.68, scoopL: 0.56, scoop0: 0.37, scoop1: 0.29, scoop2: 0.23, scoopT: 0.25, scoopU: 0.34 };      // evens out the net's notes and brings them down to the level of the wooden run
 export function sound(name, o = {}) {                                // plays at once; if the file is still arriving, plays when it lands as long as that is soon enough to make sense
@@ -64,7 +65,7 @@ export function sound(name, o = {}) {                                // plays at
   if (name === 'rain') sound('puff', { ...o, wait: 0 });      // a breath as the wings burst; the patter waits for the drops
   name = SAME[name] || name; if (name in TAKES) { const n = TAKES[name]; if (n) { turn[name] = ((turn[name] ?? Math.random() * n | 0) + 1 + (Math.random() * (n - 1) | 0)) % n; name += turn[name]; o = { ...o, rate: 2 ** ((Math.random() - .5) / 8) }; } }
   if (FLIES.includes(name)) o = { ...o, rate: (half || 1) * 2 ** ((Math.random() - .5) / 6) };      // a little higher or lower each time
-  const bank = name === 'nova' || name === 'level' || name.startsWith('set-') ? name : name in CUTS.ui ? 'ui' : name in CUTS.core ? 'core' : name in CUTS.garden ? 'garden' : null; if (!bank) return;
+  const bank = name === 'nova' || name === 'level' || name.startsWith('set-') ? name : name in CUTS.ui ? 'ui' : name in CUTS.core ? 'core' : name in CUTS.fall ? 'fall' : name in CUTS.garden ? 'garden' : null; if (!bank) return;
   if (ready[bank] && ctx.state === 'running') { start(bank, name, o); return; } const asked = performance.now();
   load(bank).then(async b => { if (!b) return; if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => {}), new Promise(k => setTimeout(k, 450))]); if (!off && ctx.state === 'running' && performance.now() - asked < 500) start(bank, name, o); });
 }

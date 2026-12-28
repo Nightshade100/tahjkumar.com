@@ -1009,8 +1009,8 @@ async function start() {
   let plotW = VW, plotH = GH; addEventListener('resize', () => { const a = VW / plotW, b = GH / plotH; if (small || (a === 1 && b === 1)) return; plotW = VW; plotH = GH; for (const f of flowers) { f.x *= a; f.h *= b; f.goal *= b; f.full *= b; f.top *= b; f.g = Math.min(f.g, .99); } });
   // ---------- With one butterfly in the net, press I (on a phone, tap the wooden net) to identify it: a field guide's note, led out from the butterfly by a line of specks ----------
   const el2 = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; }, KNOWN = 'iconotypes-identify';
-  const card = { b: null, t: 0, age: 0, w: 0, h: 0, side: 1, el: el2('div'), line: el2('canvas'), edge: el2('canvas'), text: el2('div'), cue: el2('p', 'small'), knows: false }; card.el.id = 'facts'; card.cue.id = 'cue'; card.text.setAttribute('role', 'status'); card.el.append(card.line, card.text); document.body.append(card.el, card.cue);
-  try { card.knows = localStorage.getItem(KNOWN) === '1'; } catch {} card.cue.textContent = matchMedia('(pointer: coarse)').matches ? 'Tap the net to identify' : 'Press I to identify';
+  const card = { b: null, t: 0, age: 0, w: 0, h: 0, side: 1, held: false, el: el2('div'), line: el2('canvas'), edge: el2('canvas'), text: el2('div'), cue: el2('p', 'small'), knows: false }; card.el.id = 'facts'; card.cue.id = 'cue'; card.text.setAttribute('role', 'status'); card.el.append(card.line, card.text); document.body.append(card.el, card.cue);
+  try { card.knows = localStorage.getItem(KNOWN) === '1'; } catch {} card.cue.textContent = matchMedia('(pointer: coarse)').matches ? 'Tap the net to identify' : 'Hold I to identify';
   const inNet = () => net.on && !net.queue.length && net.hold && net.hold.list.length === 1 ? net.hold.list[0] : null;
   function facts(b) {
     const line = (tag, text) => { const e = el2(tag); e.textContent = text; card.text.append(e); }, known = caught[b.sp.key];
@@ -1022,6 +1022,7 @@ async function start() {
   const shade = (k, q) => { if (k !== 'nova') return rgb(k); const a = [.36, .84, .79], b = [.68, .4, 1]; return `rgb(${a.map((v, j) => Math.round((v + (b[j] - v) * clamp(q)) * 255)).join(',')})`; };
   function stepFacts(dt) {
     const now1 = inNet(); card.cue.classList.toggle('on', !!now1 && !net.full && !card.knows && !open && !panel);      // until they have found it out
+    if (card.held && (open || panel)) lift1(); if (card.held && now1) { if (card.b !== now1) { facts(now1); return; } card.t = 6; net.hold.t = Math.max(net.hold.t, 1.5); }
     if (!card.b) return; if ((card.t -= dt) <= 0 || now1 !== card.b) { card.b = null; card.el.classList.remove('on'); return; }
     card.age += dt;
     // it hangs on the hoop of the net, not on the butterfly or the swinging bag; once put down, on the spot where that is
@@ -1041,8 +1042,9 @@ async function start() {
     const bx = ex - 26 * s, len0 = Math.hypot(bx, my1) || 1, from = Math.min(r * .8, len0 * .6), ax = bx / len0 * from, ay = my1 / len0 * from, l1 = len0 - from, all = l1 + 26, grown = all * (reduced ? 1 : clamp(card.age / .28)); g.fillStyle = shade(card.b.kind, 26 / card.h);
     for (let v = 0, k = 0; v <= grown; v += 3.4, k++) { const u = v / l1, x = u < 1 ? ax + (bx - ax) * u : bx + (v - l1) * s, y = u < 1 ? ay + (my1 - ay) * u : my1, j = Math.sin(k * 12.9898) * .5; g.globalAlpha = .55 + .4 * Math.abs(Math.sin(k * 7.3 + now * 1.4)); g.beginPath(); g.arc(x + j * .5, y + j * .7, .95 + j * .35, 0, 6.29); g.fill(); }
   }
-  const identify = () => { const b = inNet(); if (!b) return false; if (card.b === b) card.t = 0; else facts(b); return true; };
-  addEventListener('keydown', e => { if ((e.key === 'i' || e.key === 'I') && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !open && !panel) identify(); });
+  // It shows for as long as I is held down, also for one that is caught meanwhile
+  const isI = e => e.key === 'i' || e.key === 'I', lift1 = () => { if (card.held) { card.held = false; card.t = 0; } };
+  addEventListener('keydown', e => { if (isI(e) && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !open && !panel) { card.held = true; stepFacts(0); } }); addEventListener('keyup', e => { if (isI(e)) lift1(); }); addEventListener('blur', lift1); document.addEventListener('visibilitychange', lift1);
   // A tap on the wooden net, on a phone: the note first; a second tap while it shows does what a tap has always done
   function tapNote(d) { const b = inNet(); if (!d.touch || net.full || !b || card.b === b) return false; facts(b); return true; }
 
