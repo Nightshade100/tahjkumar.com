@@ -328,7 +328,7 @@ async function start() {
   for (let i = 0; i < 260; i++) { const a = R(0, 6.2832), e = Math.abs(Math.cos(a * 2.5)) ** .55, q = e * (Math.random() < .5 ? 1 : Math.sqrt(Math.random())); fl.push(1, Math.cos(a) * q, Math.sin(a) * q * .82, Math.random()); }
   for (let i = 0; i < 34; i++) { const a = R(0, 6.2832), q = .2 * Math.sqrt(Math.random()); fl.push(2, Math.cos(a) * q, Math.sin(a) * q * .82, Math.random()); }
   const flowers = [], chills = [], PLOT = [4, 4, 4, 4], plot = {}, beds = {};      // everything visitors grow, no limit: each kind is drawn in one go
-  const bed = (shape, prog, pts, per) => { plot[shape] = gl.createBuffer(); beds[shape] = [prog, vao([[buf(new Float32Array(pts)), per], [plot[shape], PLOT, true]]), pts.length / per.reduce((a, b) => a + b)]; };
+  const bed = (shape, prog, pts, per) => { plot[shape] = gl.createBuffer(); beds[shape] = [prog, vao([[buf(new Float32Array(pts)), per], [plot[shape], PLOT, true]]), pts.length / per.reduce((a, b) => a + b), pts]; };
   bed('flower', 'flower', fl, [4]);
   // Nova's star: long and short rays, and a few loose sparks around it
   const stem = fl.slice(0, 158 * 4), sr = [...stem]; for (let i = 0; i < 150; i++) sr.push(0, i / 150, 0, Math.random());      // a finer stem, since it grows so tall
@@ -1078,19 +1078,35 @@ async function start() {
   function snipDown(e) {
     if (shears.stroke) return; try { cvs.setPointerCapture(e.pointerId); } catch {}
     const x = shears.tx = e.clientX, y = shears.ty = e.clientY - raise(e); if (e.pointerType !== 'mouse') { shears.x = x; shears.y = y; }
-    shears.stroke = { id: e.pointerId, x0: x, y0: y, x, y, touch: e.pointerType !== 'mouse', moved: false, seen: new Set(), kept: [], all: flowers.filter(f => !f.old && f.shape !== 'star').map(f => f.x) };
+    shears.stroke = { id: e.pointerId, x0: x, y0: y, x, y, touch: e.pointerType !== 'mouse', moved: false, far: 0, cuts: 0, seen: new Set(), kept: [], all: flowers.filter(f => !f.old && f.shape !== 'star').map(f => f.x) };
   }
-  function snipUp(e, cancel) { const s = shears.stroke; if (!s || e.pointerId !== s.id) return; shears.stroke = null; if (s.moved || cancel) return; const f = plantAt(s.x0, s.y0, s.touch ? 12 : 5); if (f) shears.queue.push(f); else shears.open = Math.min(shears.open, .25); }
-  addEventListener('pointermove', e => { if (!shears.on || (shears.stroke && e.pointerId !== shears.stroke.id)) return; shears.tx = e.clientX; shears.ty = e.clientY - raise(e); const s = shears.stroke; if (s && !s.moved && Math.hypot(shears.tx - s.x0, shears.ty - s.y0) > 7) s.moved = true; });
+  // Which plant a click is on: the one with a speck nearest to it, wherever that is on the plant. The specks are worked out just as they are drawn, growth and swaying included
+  function touched(x, y, reach) {
+    let best = null, bd = reach * reach; const unit = clamp(Math.min(VW, VH) / 800, .72, 1.5), T = now, soft = (a, b, v) => { v = clamp((v - a) / (b - a)); return v * v * (3 - 2 * v); };
+    for (const f of flowers) {
+      if (f.old || f.g < .15 || !beds[f.shape]) continue; const H = f.h * (1 - .05 * f.back), up = H * f.g, scale = f.scale * (1 - .05 * f.back), star = f.shape === 'star', head = star ? 110 * scale * unit : 45 * scale * unit; if (y < VH - up - head || Math.abs(x - f.x) > H * 1.25 + head) continue;
+      const [prog, , n, P] = beds[f.shape], still = 1 - icing(f.x), g = f.g;
+      for (let i = 0; i < n; i++) {
+        let qx, qy, a; if (prog === 'flower') { const k = i * 4, part = P[k], px = P[k + 1], py = P[k + 2], t = part < .5 ? Math.min(px, g) : g; qx = f.x + f.lean * H * t * t; qy = VH + 4 - H * t; if (part > .5) { const o = 21 * scale * unit * soft(.62, 1, g); qx += px * o; qy += py * o; } else if (py) { const o = 26 * Math.min(1, scale) * unit * soft(px, px + .3, g); qx += py * o; qy -= Math.abs(py) * .55 * o; } a = VH - qy; qx += (Math.sin(T * .7 + qx * .006 + 2) * .06 + Math.sin(T * 1.7 + qx * .013) * .02) * still * a * a / (VH * .5) / (star ? 1 + 2.2 * a * a / (VH * VH) : 1); }
+        else { const k = i * 8, grown = clamp((g - P[k + 5]) / (1 - P[k + 5])) * 1.02, o = soft(P[k + 4], P[k + 4] + .28, grown * 1.28); if (P[k + 4] > grown * 1.1) continue; const px = P[k] + P[k + 2] * o, py = P[k + 1] + P[k + 3] * o; qx = f.x + (px + f.lean * py * py) * H; qy = VH + 4 - py * H; a = VH - qy; qx += (Math.sin(T * .7 + f.x * .006) * .07 + Math.sin(T * 1.5 + f.x * .013 + py * 2) * .025) * still * a * a / (VH * .5); }
+        const d = ((qx - x) ** 2 + (qy - y) ** 2) * (star ? .3 : 1); if (d < bd) { bd = d; best = f; }
+      }
+    }
+    return best;
+  }
+  function snipUp(e, cancel) { const s = shears.stroke; if (!s || e.pointerId !== s.id) return; shears.stroke = null; if (cancel || s.cuts || (s.moved && s.far > 40)) return; const f = touched(s.x0, s.y0, s.touch ? 26 : 16) || plantAt(s.x0, s.y0, s.touch ? 12 : 5);      // a click may slip a little: it only counts as a drag once it has gone somewhere or cut something
+    if (f) shears.queue.push(f); else shears.open = Math.min(shears.open, .25); }
+  addEventListener('pointermove', e => { if (!shears.on || (shears.stroke && e.pointerId !== shears.stroke.id)) return; shears.tx = e.clientX; shears.ty = e.clientY - raise(e); const s = shears.stroke; if (s) { const d = Math.hypot(shears.tx - s.x0, shears.ty - s.y0); s.far = Math.max(s.far, d); if (d > 12) s.moved = true; } });
   addEventListener('pointerup', e => snipUp(e)); addEventListener('pointercancel', e => snipUp(e, true));
+  let aim = null, aimT = 0; const aimed = () => { if (now - aimT > .09 || now < aimT) { aimT = now; aim = touched(shears.x, shears.y, 16) || plantAt(shears.x, shears.y, 5); } return aim && !aim.old; };      // they light up and open wider over a plant
   function stepShears(dt) {
     const S = shears; S.a += ((S.on ? 1 : 0) - S.a) * Math.min(1, dt * 9); if (S.a < .004 && !S.on) { S.a = 0; S.queue.length = 0; return; }
     const k = Math.min(1, dt * 24), ox = S.x; S.x += (S.tx - S.x) * k; S.y += (S.ty - S.y) * k; if (dt > 0) S.tilt += (clamp((S.x - ox) / dt / 1400, -.3, .3) - S.tilt) * Math.min(1, dt * 8);
-    const s = S.stroke; S.lit += ((s || (S.on && plantAt(S.x, S.y, 8)) ? 1 : 0) - S.lit) * Math.min(1, dt * 10);
+    const s = S.stroke; S.lit += ((s || (S.on && aimed()) ? 1 : 0) - S.lit) * Math.min(1, dt * 10);
     if (s && s.moved) {
       const a = Math.min(s.x, S.tx) - bladeX(), b = Math.max(s.x, S.tx) + bladeX(), dir = S.tx < s.x ? -1 : 1, low = Math.max(s.y, S.ty);      // everything passed since the last frame, so a quick swipe misses nothing
       const met = []; for (const f of flowers) { if (f.old || f.g < .3 || f.shape === 'star' || s.seen.has(f)) continue; const up = f.h * f.g, v = VH + 4 - low; if (v > up + 14) continue; const x = bendX(f, clamp(v / up)); if (x > a && x < b) met.push(f); }
-      if (Math.abs(S.tx - s.x) > 1) S.dir = dir; met.sort((p, q) => (p.x - q.x) * dir); for (const f of met) { s.seen.add(f); if (s.kept.some(x => Math.abs(x - f.x) < gapAt(f.x, s.all))) S.queue.push(f); else s.kept.push(f.x); }
+      if (Math.abs(S.tx - s.x) > 1) S.dir = dir; met.sort((p, q) => (p.x - q.x) * dir); for (const f of met) { s.seen.add(f); if (s.kept.some(x => Math.abs(x - f.x) < gapAt(f.x, s.all))) { S.queue.push(f); s.cuts++; } else s.kept.push(f.x); }
       s.x = S.tx; s.y = S.ty;
     }
     S.rest -= dt; S.heard -= dt; while (S.queue.length && S.rest <= 0) { const f = S.queue.shift(); if (!flowers.includes(f) || f.old) continue; snip(f); S.rest = S.queue.length > 14 ? .012 : S.queue.length > 5 ? .024 : .045; }
